@@ -32,6 +32,17 @@ jobs:
         run: npm run test:e2e
       - name: Fixtures end to end, three identical runs
         run: node tests/e2e-fixtures.mjs 3
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Tests with a coverage threshold
+        run: npm run coverage
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
