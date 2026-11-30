@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { attack } from './helpers/cli.mjs';
+import { attack } from './helpers/cli.mts';
 
 const bodyOf = async (req) => {
   let t = '';

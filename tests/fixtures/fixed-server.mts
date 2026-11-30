@@ -1,5 +1,5 @@
-// The same API as vulnerable-server.mjs, with each defect fixed. http-attack must report nothing.
-// node fixed-server.mjs <port | 0> <sqlite-file | :memory:>   Users: "Authorization: Bearer alice" / "Bearer bob", or "Cookie: session=alice" / "session=bob".
+// The same API as vulnerable-server.mts, with each defect fixed. http-attack must report nothing.
+// node fixed-server.mts <port | 0> <sqlite-file | :memory:>   Users: "Authorization: Bearer alice" / "Bearer bob", or "Cookie: session=alice" / "session=bob".
 
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';

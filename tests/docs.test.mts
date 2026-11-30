@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RULES } from '../skills/http-attack/scripts/lib/registry.mjs';
-import { ROOT, SKILL } from './helpers/cli.mjs';
+import { ROOT, SKILL } from './helpers/cli.mts';
 
 const skill = readFileSync(join(SKILL, 'SKILL.md'), 'utf8');
 const reference = (name) => readFileSync(join(SKILL, 'references', `${name}.md`), 'utf8');

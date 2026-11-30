@@ -1,5 +1,5 @@
 // A deliberately broken API, to prove that http-attack finds what it claims to find.
-// node vulnerable-server.mjs <port | 0> <sqlite-file | :memory:>   Users: "Authorization: Bearer alice" / "Bearer bob", or "Cookie: session=alice" / "session=bob".
+// node vulnerable-server.mts <port | 0> <sqlite-file | :memory:>   Users: "Authorization: Bearer alice" / "Bearer bob", or "Cookie: session=alice" / "session=bob".
 // Every defect below is one the script must report. Do not copy this code.
 //
 // Defects and the finding ids each produces. tests/expected-vulnerable.json pins the same ids; a test keeps both in step.

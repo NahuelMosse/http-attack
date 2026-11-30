@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import test from 'node:test';
-import { ROOT, tempDir } from './helpers/cli.mjs';
+import { ROOT, tempDir } from './helpers/cli.mts';
 
 const tracked = () => execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
 const TEXT = /\.(mjs|js|json|md|yml|yaml|txt|ps1|sh)$|(^|\/)(LICENSE|NOTICES\.md)$/;
@@ -28,9 +28,9 @@ test('ci.yml declares its jobs and validates the plugin with a pinned claude-cod
 
 test('every test file runs in exactly one of test:unit and test:e2e', () => {
   const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  const filesOf = (name) => scripts[name].match(/tests\/[\w-]+\.test\.mjs/g) ?? [];
+  const filesOf = (name) => scripts[name].match(/tests\/[\w-]+\.test\.mts/g) ?? [];
   const all = readdirSync(join(ROOT, 'tests'))
-    .filter((f) => f.endsWith('.test.mjs'))
+    .filter((f) => f.endsWith('.test.mts'))
     .map((f) => `tests/${f}`)
     .sort();
   assert.deepEqual([...filesOf('test:unit'), ...filesOf('test:e2e')].sort(), all);
@@ -45,8 +45,8 @@ test('ci.yml runs both test scripts', () => {
 
 test('a temp dir made by the test helpers is removed when the process exits', () => {
   const script =
-    "import { tempDir, writeTemp } from './tests/helpers/cli.mjs'; const d = tempDir(); writeTemp(d, 'x.txt', 'x'); console.log(d);";
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8' });
+    "import { tempDir, writeTemp } from './tests/helpers/cli.mts'; const d = tempDir(); writeTemp(d, 'x.txt', 'x'); console.log(d);";
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8' });
   const dir = r.stdout.trim();
   assert.ok(dir.includes('http-attack-test-'), r.stderr);
   assert.equal(existsSync(dir), false);

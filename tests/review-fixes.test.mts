@@ -6,8 +6,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { renderText, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
-import { ALICE, attack, ITEM, tempDir, writeTemp } from './helpers/cli.mjs';
-import { startQuirkServer } from './helpers/quirk-server.mjs';
+import { ALICE, attack, ITEM, tempDir, writeTemp } from './helpers/cli.mts';
+import { startQuirkServer } from './helpers/quirk-server.mts';
 
 const withServer = async (quirks, fn) => {
   const s = await startQuirkServer(quirks);

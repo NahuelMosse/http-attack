@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
-import { tempDir } from './helpers/cli.mjs';
-import { attackFixture, startFixture } from './helpers/fixtures.mjs';
+import { tempDir } from './helpers/cli.mts';
+import { attackFixture, startFixture } from './helpers/fixtures.mts';
 
 const expected = JSON.parse(readFileSync(new URL('./expected-vulnerable.json', import.meta.url), 'utf8'));
 
@@ -62,7 +62,7 @@ test('the fixed fixture answers an oversized body with 413 while the client is s
 });
 
 test('every pinned id of the vulnerable fixture is explained by a defect in its header, and every defect has an id', () => {
-  const header = readFileSync(new URL('fixtures/vulnerable-server.mjs', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('fixtures/vulnerable-server.mts', import.meta.url), 'utf8')
     .split('\n')
     .filter((l) => l.startsWith('//'));
   const defects = new Map();

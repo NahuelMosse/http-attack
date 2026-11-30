@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { contractOf, openapiProbe } from '../skills/http-attack/scripts/lib/openapi.mjs';
-import { tempDir, writeTemp } from './helpers/cli.mjs';
+import { tempDir, writeTemp } from './helpers/cli.mts';
 
 const YAML = `openapi: 3.0.0
 paths:

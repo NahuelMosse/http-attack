@@ -6,9 +6,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { contractOf } from '../skills/http-attack/scripts/lib/openapi.mjs';
-import { ALICE, attack, ITEM, runCli, tempDir, writeTemp } from './helpers/cli.mjs';
-import { startFixture } from './helpers/fixtures.mjs';
-import { startQuirkServer } from './helpers/quirk-server.mjs';
+import { ALICE, attack, ITEM, runCli, tempDir, writeTemp } from './helpers/cli.mts';
+import { startFixture } from './helpers/fixtures.mts';
+import { startQuirkServer } from './helpers/quirk-server.mts';
 
 const withFixture = async (kind, fn) => {
   const f = await startFixture(kind, join(tempDir(), `${kind}.db`));

@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as entry from '../skills/http-attack/scripts/index.mjs';
-import { ALICE, ITEM } from './helpers/cli.mjs';
-import { startQuirkServer } from './helpers/quirk-server.mjs';
+import { ALICE, ITEM } from './helpers/cli.mts';
+import { startQuirkServer } from './helpers/quirk-server.mts';
 
 test('attack() resolves to the report, with --ignore applied and the exit code', async () => {
   const s = await startQuirkServer({});

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { applyIgnores, checkIgnore, loadConfig, routeSettings, unusedRoutes } from '../skills/http-attack/scripts/lib/config.mjs';
 import { UsageError } from '../skills/http-attack/scripts/lib/errors.mjs';
-import { tempDir, writeTemp } from './helpers/cli.mjs';
+import { tempDir, writeTemp } from './helpers/cli.mts';
 
 const load = (config, extra = {}) => {
   const cwd = tempDir();

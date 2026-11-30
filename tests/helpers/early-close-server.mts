@@ -2,17 +2,18 @@
 // arrived: the status line first, the body 30 ms later, then it destroys the socket while the client is still sending.
 // Everything else answers 2xx.
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 const LIMIT = 64 * 1024;
 const BODY = JSON.stringify({ error: 'too large' });
 const HEAD = `HTTP/1.1 413 Payload Too Large\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(BODY)}\r\nconnection: close\r\n\r\n`;
 
-export async function startEarlyCloseServer() {
+export async function startEarlyCloseServer(): Promise<{ url: string; close: () => Promise<void> }> {
   const server = createServer((req, res) => {
     if (req.method === 'POST' && Number(req.headers['content-length'] ?? 0) > LIMIT) {
       let seen = 0,
         refused = false;
-      req.on('data', (d) => {
+      req.on('data', (d: Buffer) => {
         seen += d.length;
         if (seen < LIMIT * 4 || refused) return;
         refused = true;
@@ -29,12 +30,12 @@ export async function startEarlyCloseServer() {
       res.end(JSON.stringify({ id: 1 }));
     });
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     close: () =>
-      new Promise((resolve) => {
-        server.close(resolve);
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
         server.closeAllConnections();
       }),
   };

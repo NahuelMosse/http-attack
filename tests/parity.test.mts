@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ALICE, attack, ITEM } from './helpers/cli.mjs';
-import { startQuirkServer } from './helpers/quirk-server.mjs';
+import { ALICE, attack, ITEM } from './helpers/cli.mts';
+import { startQuirkServer } from './helpers/quirk-server.mts';
 
 const withServer = async (quirks, fn) => {
   const s = await startQuirkServer(quirks);

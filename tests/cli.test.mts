@@ -12,8 +12,8 @@ import { parseBase, toPath, unmangle } from '../skills/http-attack/scripts/lib/a
 import { createClient } from '../skills/http-attack/scripts/lib/http.mjs';
 import { checkPersistPath } from '../skills/http-attack/scripts/lib/probes/persist.mjs';
 import { exitCode, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
-import { ALICE, CLI, ITEM, ROOT, runCli, tempDir, writeTemp } from './helpers/cli.mjs';
-import { startQuirkServer } from './helpers/quirk-server.mjs';
+import { ALICE, CLI, ITEM, ROOT, runCli, tempDir, writeTemp } from './helpers/cli.mts';
+import { startQuirkServer } from './helpers/quirk-server.mts';
 
 const URL_ = 'http://127.0.0.1:9';
 

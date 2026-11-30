@@ -1,7 +1,7 @@
-// node test/e2e-fixtures.mjs [runs]: attacks both fixtures `runs` times (default 3) and fails unless the results are identical,
+// node test/e2e-fixtures.mts [runs]: attacks both fixtures `runs` times (default 3) and fails unless the results are identical,
 // the fixed fixture has no finding and the vulnerable one reports the pinned set of ids.
 import { readFileSync } from 'node:fs';
-import { attackFixture } from './helpers/fixtures.mjs';
+import { attackFixture } from './helpers/fixtures.mts';
 
 const runs = Number(process.argv[2] ?? 3);
 const expected = JSON.parse(readFileSync(new URL('./expected-vulnerable.json', import.meta.url), 'utf8'));

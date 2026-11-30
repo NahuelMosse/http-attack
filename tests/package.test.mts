@@ -7,8 +7,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { ALICE, attack, BOB, ITEM, ROOT, runCli, SKILL, tempDir } from './helpers/cli.mjs';
-import { startFixture } from './helpers/fixtures.mjs';
+import { ALICE, attack, BOB, ITEM, ROOT, runCli, SKILL, tempDir } from './helpers/cli.mts';
+import { startFixture } from './helpers/fixtures.mts';
 
 const run = promisify(execFile);
 const json = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
