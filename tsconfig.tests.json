@@ -7,12 +7,7 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "tests",
-    "skills/http-attack/scripts/**/*.d.mts"
-  ]
+  "include": ["tests", "skills/http-attack/scripts/**/*.d.mts"]
 }

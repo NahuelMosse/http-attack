@@ -8,9 +8,10 @@ import test from 'node:test';
 import { contractOf } from '../skills/http-attack/scripts/lib/openapi.mjs';
 import { ALICE, attack, ITEM, runCli, tempDir, writeTemp } from './helpers/cli.mts';
 import { startFixture } from './helpers/fixtures.mts';
+import type { QuirkOptions, QuirkServer } from './helpers/quirk-server.mts';
 import { startQuirkServer } from './helpers/quirk-server.mts';
 
-const withFixture = async (kind, fn) => {
+const withFixture = async <T,>(kind: string, fn: (f: { url: string; stop: () => void }) => Promise<T>) => {
   const f = await startFixture(kind, join(tempDir(), `${kind}.db`));
   try {
     return await fn(f);
@@ -18,7 +19,7 @@ const withFixture = async (kind, fn) => {
     f.stop();
   }
 };
-const withServer = async (quirks, fn) => {
+const withServer = async <T,>(quirks: QuirkOptions, fn: (s: QuirkServer) => Promise<T>) => {
   const s = await startQuirkServer(quirks);
   try {
     return await fn(s);
@@ -26,7 +27,7 @@ const withServer = async (quirks, fn) => {
     await s.close();
   }
 };
-const ORIGIN_PROBES = ['another-site', 'another-port', 'no-sec-fetch', 'null'].map((t) => `foreign-origin-${t}`);
+const ORIGIN_PROBES = ['another-site', 'another-port', 'no-sec-fetch', 'null'].map((t: string) => `foreign-origin-${t}`);
 const ROUTES = [...ALICE, '--write', ITEM, '--read', '/items?limit=10'];
 
 test('--origin-check always: a foreign Origin is refused by the fixed fixture and accepted by the vulnerable one', async () => {
@@ -40,7 +41,7 @@ test('--origin-check always: a foreign Origin is refused by the fixed fixture an
     const r = await attack(f.url, [...ROUTES, '--origin-check', 'always']);
     for (const p of ORIGIN_PROBES) assert.ok(r.has(`foreign-origin-accepted:${p}:POST /items`), p);
     assert.ok(r.has('foreign-origin-accepted:foreign-origin-another-site:GET /items'));
-    assert.equal(r.row('foreign-origin-accepted:foreign-origin-another-site:POST /items').severity, 'high');
+    assert.equal(r.row('foreign-origin-accepted:foreign-origin-another-site:POST /items')?.severity, 'high');
     const byDefault = await attack(f.url, ROUTES);
     assert.ok(!byDefault.report.rows.some((x) => x.group === 'origin'), 'the default (cookie) adds no origin row');
   });
@@ -100,11 +101,11 @@ test('--json sends a form as JSON; without it a 415 to the form switches the wri
     const form = 'POST /items name=Ana&email=ana@example.com';
     const asJson = await attack(s.url, [...ALICE, '--write', form, '--json']);
     assert.equal(asJson.row('ok:legit-write:POST /items')?.verdict, 'pass');
-    assert.equal(s.requests.find((q) => q.method === 'POST').headers['content-type'], 'application/json');
+    assert.equal(s.requests.find((q) => q.method === 'POST')?.headers['content-type'], 'application/json');
     const auto = await attack(s.url, [...ALICE, '--write', form, '--unique', 'POST /items name=Uno&email=uno@example.com']);
     const legit = auto.row('ok:legit-write:POST /items');
     assert.equal(legit?.verdict, 'pass');
-    assert.match(legit.evidence, /415/);
+    assert.match(legit?.evidence as string, /415/);
     assert.equal(auto.row('ok:race-identical-creates:POST /items')?.verdict, 'pass', 'the race is retried as JSON');
     const noSwitch = await attack(s.url, [...ALICE, '--write', form, '--content-type', 'application/x-www-form-urlencoded']);
     assert.equal(noSwitch.row('not-run:legit-write:POST /items')?.verdict, 'not-run', 'a declared media type is never switched');
@@ -152,7 +153,7 @@ test('--openapi: declared statuses pass, an undeclared one is a finding, an unre
     const r = await attack(s.url, [...ALICE, '--write', ITEM, '--openapi', strict]);
     assert.ok(r.has('undocumented-status:openapi-415:POST /items'), 'the 415 to a wrong media type is not declared');
     assert.ok(r.has('undocumented-status:openapi-401:GET /items/{id}'), 'the item read without credentials answered 401');
-    assert.equal(r.row('undocumented-status:openapi-401:GET /items/{id}').severity, 'medium');
+    assert.equal(r.row('undocumented-status:openapi-401:GET /items/{id}')?.severity, 'medium');
 
     const missing = await attack(s.url, [...ALICE, '--write', ITEM, '--openapi', join(dir, 'nope.yaml')]);
     assert.equal(missing.row('not-run:openapi:contract')?.verdict, 'not-run');

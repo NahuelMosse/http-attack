@@ -8,10 +8,10 @@ import { RULES } from '../skills/http-attack/scripts/lib/registry.mjs';
 import { ROOT, SKILL } from './helpers/cli.mts';
 
 const skill = readFileSync(join(SKILL, 'SKILL.md'), 'utf8');
-const reference = (name) => readFileSync(join(SKILL, 'references', `${name}.md`), 'utf8');
+const reference = (name: string) => readFileSync(join(SKILL, 'references', `${name}.md`), 'utf8');
 
-const sourceFiles = (dir) =>
-  readdirSync(dir).flatMap((f) =>
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir).flatMap((f: string) =>
     statSync(join(dir, f)).isDirectory() ? sourceFiles(join(dir, f)) : f.endsWith('.mjs') ? [join(dir, f)] : [],
   );
 
@@ -37,13 +37,13 @@ test('every rule the code emits is registered, and every registered rule is emit
 });
 
 test('SKILL.md follows the plugin conventions', () => {
-  const front = skill.match(/^---\n([\s\S]*?)\n---/)[1];
+  const front = (skill.match(/^---\n([\s\S]*?)\n---/) as RegExpMatchArray)[1];
   assert.match(front, /^name: http-attack$/m);
   assert.doesNotMatch(front, /allowed-tools/, 'a tool that deletes rows and locks the database must prompt on every run');
   assert.ok(!skill.includes('${env:CLAUDE_SKILL_DIR}'), '${CLAUDE_SKILL_DIR} is a text substitution, not an environment variable');
   assert.ok(!skill.includes('--fault-cmd'), 'fault commands are config-only');
   assert.ok(!/CORS/.test(skill), 'the script never sends an Origin on ordinary requests, so CORS is not a common header');
-  assert.ok(front.match(/^description: (.*)$/m)[1].length <= 650, 'the description stays short');
+  assert.ok((front.match(/^description: (.*)$/m) as RegExpMatchArray)[1].length <= 650, 'the description stays short');
   assert.ok(skill.split('\n').length < 500);
   assert.ok(skill.includes('${CLAUDE_SKILL_DIR}/scripts/http-attack.mjs'));
   assert.ok(!skill.includes('<skill-dir>'));
@@ -104,7 +104,7 @@ test("README's flags table has a row for every flag the parser accepts, with its
     '--origin-check': opt.originCheck,
   };
   for (const [flag, value] of Object.entries(defaults))
-    assert.equal(rows.find((r) => r.flag === flag).fallback, `\`${value}\``, `${flag} default`);
+    assert.equal(rows.find((r) => r.flag === flag)?.fallback, `\`${value}\``, `${flag} default`);
 });
 
 test('every eval case grants only read tools and the Skill tool, in its frontmatter', () => {
@@ -119,8 +119,8 @@ test('every eval case grants only read tools and the Skill tool, in its frontmat
 });
 
 test('no directory named "test" exists, because plain "node --test" would run every file in it', () => {
-  const stray = [];
-  const walk = (dir) => {
+  const stray: string[] = [];
+  const walk = (dir: string): void => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (!e.isDirectory() || e.name === 'node_modules' || e.name === '.git') continue;
       if (e.name === 'test') stray.push(join(dir, e.name));

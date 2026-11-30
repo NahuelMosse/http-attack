@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { renderText, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
-import { ALICE, attack, ITEM, tempDir, writeTemp } from './helpers/cli.mts';
-import { startQuirkServer } from './helpers/quirk-server.mts';
+import { type Report, renderText, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
+import type { Row } from '../skills/http-attack/scripts/lib/types.mjs';
+import { ALICE, attack, ITEM, type ReportRow, tempDir, writeTemp } from './helpers/cli.mts';
+import { type QuirkOptions, type QuirkServer, startQuirkServer } from './helpers/quirk-server.mts';
 
-const withServer = async (quirks, fn) => {
+const withServer = async <T,>(quirks: QuirkOptions, fn: (s: QuirkServer) => Promise<T>): Promise<T> => {
   const s = await startQuirkServer(quirks);
   try {
     return await fn(s);
@@ -17,7 +18,8 @@ const withServer = async (quirks, fn) => {
     await s.close();
   }
 };
-const contract = (dir, name, paths, prefix = '') => writeTemp(dir, name, prefix + JSON.stringify({ openapi: '3.1.0', paths }));
+const contract = (dir: string, name: string, paths: unknown, prefix = '') =>
+  writeTemp(dir, name, prefix + JSON.stringify({ openapi: '3.1.0', paths }));
 const ANY = { responses: { '2XX': {}, '4XX': {} } };
 const LOOSE = { '/items': { get: ANY, post: ANY }, '/items/{id}': { get: ANY } };
 
@@ -32,7 +34,7 @@ test('--no-ambient looks at every answered response: a 401 asking WWW-Authentica
   withServer({ basicRead: true }, async (s) => {
     const r = await attack(s.url, [...ALICE, '--write', ITEM, '--read', '/private', '--no-ambient']);
     assert.ok(r.has('ambient-credentials:no-ambient:GET /private'));
-    assert.match(r.row('ambient-credentials:no-ambient:GET /private').evidence, /www-authenticate/);
+    assert.match((r.row('ambient-credentials:no-ambient:GET /private') as ReportRow).evidence as string, /www-authenticate/);
   }));
 
 test('--no-ambient: a 403 asking WWW-Authenticate Bearer is not ambient', () =>
@@ -91,7 +93,7 @@ test('a 413 answered to a streamed body without the common headers is a finding'
   withServer({ streamLimit: 3 << 20, bare413: true }, async (s) => {
     const r = await attack(s.url, [...ALICE, '--write', ITEM, '--body-limit', String(3 << 20), '--common-headers', 'x-request-id']);
     assert.ok(r.has('headers-missing:common-headers:POST /items'));
-    assert.match(r.row('headers-missing:common-headers:POST /items').got, /413/);
+    assert.match((r.row('headers-missing:common-headers:POST /items') as ReportRow).got, /413/);
   }));
 
 test('--json converts the form bodies of the config writes too', () =>
@@ -104,7 +106,10 @@ test('--json converts the form bodies of the config writes too', () =>
     );
     const r = await attack(s.url, [...ALICE, '--json', '--config', config]);
     assert.equal(r.row('ok:legit-write:POST /items')?.verdict, 'pass');
-    assert.equal(s.requests.find((q) => q.method === 'POST').headers['content-type'], 'application/json');
+    assert.equal(
+      (s.requests.find((q) => q.method === 'POST') as QuirkServer['requests'][number]).headers['content-type'],
+      'application/json',
+    );
   }));
 
 test('--json with --content-type application/json accepts a form write: it is converted before the body is checked', () =>
@@ -144,8 +149,10 @@ test('--leak-path is repeatable: a 2xx with the file is a finding, a 404 passes'
   }));
 
 test('renderText prints a verdict it does not know instead of crashing', () => {
-  const rows = [{ id: 'x:y:z', group: 'g', probe: 'y', target: 'z', name: 'a row', verdict: 'weird', got: '1', expected: 'e' }];
-  const text = renderText({ rows, summary: summarize(rows), unusedIgnores: [] });
+  const rows = [
+    { id: 'x:y:z', group: 'g', probe: 'y', target: 'z', name: 'a row', verdict: 'weird', got: '1', expected: 'e' },
+  ] as unknown as Row[];
+  const text = renderText({ rows, summary: summarize(rows), unusedIgnores: [] } as unknown as Report);
   assert.match(text, /^weird\s+1\s+\[g\] a row/);
 });
 

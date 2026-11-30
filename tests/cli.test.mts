@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -12,10 +13,15 @@ import { parseBase, toPath, unmangle } from '../skills/http-attack/scripts/lib/a
 import { createClient } from '../skills/http-attack/scripts/lib/http.mjs';
 import { checkPersistPath } from '../skills/http-attack/scripts/lib/probes/persist.mjs';
 import { exitCode, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
+import type { CliResult, JsonReport } from './helpers/cli.mts';
 import { ALICE, CLI, ITEM, ROOT, runCli, tempDir, writeTemp } from './helpers/cli.mts';
 import { startQuirkServer } from './helpers/quirk-server.mts';
 
 const URL_ = 'http://127.0.0.1:9';
+
+// The persist-verify JSON report carries the single finding's fields at the top level.
+type SummaryRows = Parameters<typeof summarize>[0];
+type PersistReport = JsonReport & { ok: boolean; id: string; severity: string };
 
 test('--help prints every option and exits 0', async () => {
   const r = await runCli(['--help']);
@@ -36,7 +42,7 @@ test('--help prints every option and exits 0', async () => {
 });
 
 test('invalid invocations exit 2 with a message', async () => {
-  const cases = [
+  const cases: [string[], RegExp][] = [
     [[], /base URL/],
     [['http://['], /not a valid URL/],
     [['http://localhost:99999'], /not a valid URL/],
@@ -108,7 +114,7 @@ test('a malformed config exits 2: unknown key, ignore without a reason, unknown 
     [{ ignore: [{ id: 'not-run', reason: 'r' }] }, /name the probe/],
     [{ ignore: [{ id: 'not-run:*', reason: 'r' }] }, /name the probe/],
     [{ routes: { '/a': { invalidUtf8: 'maybe' } } }, /reject.*replace/],
-  ]) {
+  ] as [object, RegExp][]) {
     const r = await runCli([URL_, '--config', writeTemp(dir, 'c.json', JSON.stringify(obj))]);
     assert.equal(r.code, 2);
     assert.match(r.stderr, message);
@@ -141,13 +147,14 @@ test('the Git Bash path rewrite is undone for --item-path and routes', () => {
 });
 
 test('exit codes: findings 1, a clean run 0, no probe run or one not run 2', () => {
-  const rows = (...verdicts) => verdicts.map((v) => ({ verdict: v, severity: v === 'fail' ? 'high' : undefined }));
+  const rows = (...verdicts: string[]) =>
+    verdicts.map((v) => ({ verdict: v, severity: v === 'fail' ? 'high' : undefined })) as unknown as SummaryRows;
   assert.equal(exitCode(summarize(rows('pass', 'pass'))), 0);
   assert.equal(exitCode(summarize(rows('pass', 'fail'))), 1);
   assert.equal(exitCode(summarize(rows('pass', 'not-run'))), 2);
   assert.equal(exitCode(summarize(rows())), 2);
   assert.equal(exitCode(summarize(rows('skipped'))), 2);
-  assert.equal(exitCode(summarize([{ verdict: 'suppressed', was: 'fail' }, { verdict: 'pass' }])), 0);
+  assert.equal(exitCode(summarize([{ verdict: 'suppressed', was: 'fail' }, { verdict: 'pass' }] as unknown as SummaryRows)), 0);
 });
 
 test('the entry guard runs through a symlink or a junction', async () => {
@@ -157,7 +164,7 @@ test('the entry guard runs through a symlink or a junction', async () => {
   const viaDir = await runCli(['--help'], { entry: join(link, 'skills', 'http-attack', 'scripts', 'http-attack.mjs') });
   assert.equal(viaDir.code, 0);
   assert.match(viaDir.stdout, /usage: node http-attack\.mjs/);
-  let fileLink = null;
+  let fileLink: string | null = null;
   try {
     symlinkSync(CLI, join(dir, 'attack.mjs'));
     fileLink = join(dir, 'attack.mjs');
@@ -176,11 +183,11 @@ test('a connection cut after the headers settles instead of hanging', async () =
   const server = createServer((_req, res) => {
     res.writeHead(200, { 'content-length': 100 });
     res.write('abc');
-    setTimeout(() => res.socket.destroy(), 20);
+    setTimeout(() => res.socket?.destroy(), 20);
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   try {
-    const client = createClient(new URL(`http://127.0.0.1:${server.address().port}`), {
+    const client = createClient(new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}`), {
       headers: {},
       otherHeaders: {},
       authHeaderNames: [],
@@ -205,7 +212,7 @@ test('persistence: save, verify, a missing file and volatile fields', async () =
     const verified = await runCli([s.url, ...ALICE, '--persist-verify', file, '--format', 'json']);
     assert.equal(verified.code, 0);
     assert.equal(verified.json().schemaVersion, 1);
-    assert.equal(verified.json().ok, true);
+    assert.equal(verified.json<PersistReport>().ok, true);
     const missing = await runCli([s.url, ...ALICE, '--persist-verify', join(dir, 'nope.json')]);
     assert.equal(missing.code, 2);
     assert.match(missing.stderr, /cannot read/);
@@ -213,9 +220,9 @@ test('persistence: save, verify, a missing file and volatile fields', async () =
     writeFileSync(file, JSON.stringify({ ...state, body: state.body.replace('Ana', 'Gone') }));
     const lost = await runCli([s.url, ...ALICE, '--persist-verify', file, '--format', 'json']);
     assert.equal(lost.code, 1);
-    assert.equal(lost.json().id, 'not-durable:persist-verify:GET /items/{id}');
-    assert.equal(lost.json().severity, 'critical');
-    assert.equal(lost.json().ok, false);
+    assert.equal(lost.json<PersistReport>().id, 'not-durable:persist-verify:GET /items/{id}');
+    assert.equal(lost.json<PersistReport>().severity, 'critical');
+    assert.equal(lost.json<PersistReport>().ok, false);
     assert.match((await runCli([s.url, ...ALICE, '--persist-verify', file])).stdout, /FAIL critical/);
     writeFileSync(file, JSON.stringify({ ...state, body: JSON.stringify({ ...JSON.parse(state.body), stamp: 1 }) }));
     const ignoring = await runCli([
@@ -295,10 +302,10 @@ test('credentials for user B identical to user A are refused', async () => {
 
 test('an entry point whose path cannot be resolved still runs and never exits 0 silently', async () => {
   const href = pathToFileURL(CLI).href;
-  const r = await new Promise((resolve) => {
+  const r = await new Promise<Pick<CliResult, 'code' | 'stderr'>>((resolve) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(href)})`]);
     let stderr = '';
-    child.stderr.on('data', (d) => {
+    child.stderr.on('data', (d: Buffer) => {
       stderr += d;
     });
     child.on('close', (code) => resolve({ code, stderr }));

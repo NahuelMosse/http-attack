@@ -29,9 +29,9 @@ test('the fixed fixture answers an oversized body with 413 while the client is s
           headers: { authorization: 'Bearer alice', 'content-type': 'application/json', 'content-length': size },
         });
         // The response may be read before the request body is flushed: wait for both, or for an error.
-        let status = null,
+        let status: number | undefined,
           sent = false,
-          error = null,
+          error: string | null = null,
           answered = false;
         const settle = () => {
           if (error || (answered && sent)) resolve({ status, sent, error });
@@ -49,7 +49,7 @@ test('the fixed fixture answers an oversized body with 413 while the client is s
           settle();
         });
         req.on('error', (e) => {
-          error = e.code;
+          error = (e as NodeJS.ErrnoException).code ?? null;
           settle();
         });
         req.end(Buffer.alloc(size, 97));

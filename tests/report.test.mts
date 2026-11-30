@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { Report } from '../skills/http-attack/scripts/lib/report.mjs';
 import { exitCode, renderJson, renderText, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
+import type { Row } from '../src/lib/types.mts';
 
-const row = (verdict, extra = {}) => ({
+const row = (verdict: Row['verdict'], extra: Partial<Row> = {}): Row => ({
   id: `${verdict}:p:t`,
   group: 'g',
   probe: 'p',
@@ -58,7 +60,7 @@ test('renderJson lists findings by severity and fills the optional fields', () =
 });
 
 test('renderText shows each verdict, the warnings and the totals line', () => {
-  const text = renderText({ rows, summary: summarize(rows), unusedIgnores: [{ id: 'x', reason: 'r' }], unusedRoutes: ['/y'] });
+  const text = renderText({ rows, summary: summarize(rows), unusedIgnores: [{ id: 'x', reason: 'r' }], unusedRoutes: ['/y'] } as Report);
   assert.match(text, /^pass\s+200/m);
   assert.match(text, /FAIL critical/);
   assert.match(text, /evidence: e/);

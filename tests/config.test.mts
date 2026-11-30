@@ -3,17 +3,18 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { applyIgnores, checkIgnore, loadConfig, routeSettings, unusedRoutes } from '../skills/http-attack/scripts/lib/config.mjs';
 import { UsageError } from '../skills/http-attack/scripts/lib/errors.mjs';
+import type { Row } from '../src/lib/types.mts';
 import { tempDir, writeTemp } from './helpers/cli.mts';
 
-const load = (config, extra = {}) => {
+const load = (config: unknown, extra: { json?: boolean } = {}) => {
   const cwd = tempDir();
   writeTemp(cwd, 'c.json', typeof config === 'string' ? config : JSON.stringify(config));
   return loadConfig('c.json', { cwd, env: {}, ...extra });
 };
-const refuses = (config, pattern) =>
+const refuses = (config: unknown, pattern: RegExp) =>
   assert.throws(
     () => load(config),
-    (e) => e instanceof UsageError && pattern.test(e.message),
+    (e: Error) => e instanceof UsageError && pattern.test(e.message),
   );
 
 test('without a file and without the default file the config is empty', () => {
@@ -142,13 +143,13 @@ test('routeSettings layers defaults, path keys, method keys and the command line
 });
 
 test('applyIgnores marks matching findings and returns the entries that matched nothing', () => {
-  const rows = [
+  const rows: Pick<Row, 'id' | 'rule' | 'verdict' | 'was' | 'suppressedBy'>[] = [
     { id: 'idor:idor-get:GET /items/{id}', rule: 'idor', verdict: 'fail' },
     { id: 'server-error:x:y', rule: 'server-error', verdict: 'fail' },
     { id: 'not-run:openapi:contract', rule: 'not-run', verdict: 'not-run' },
     { id: 'ok:a:b', verdict: 'pass' },
   ];
-  const unused = applyIgnores(rows, [
+  const unused = applyIgnores(rows as Row[], [
     { id: 'idor', reason: 'r1' },
     { id: 'not-run:openapi', reason: 'r2' },
     { id: 'csrf:*', reason: 'r3' },
