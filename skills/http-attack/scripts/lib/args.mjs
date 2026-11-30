@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formToJson } from './body.mjs';
-import { errCode, UsageError } from './errors.mjs';
+import { errCode, ensure as need, UsageError } from './errors.mjs';
 export const HELP = `http-attack: adversarial probes against an HTTP API running on this machine.
 
 usage: node http-attack.mjs <base-url> [options]
@@ -64,10 +64,6 @@ Tuning
 
 Exit codes: 0 no findings (after suppressions) · 1 findings · 2 the run could not complete (crash, bad argument, app
 down, zero probes run, probes not run).`;
-function need(cond, msg) {
-    if (!cond)
-        throw new UsageError(msg);
-}
 const intFlag = (flag, text, min, max) => {
     const n = Number(text);
     need(text !== '' && Number.isInteger(n) && n >= min && n <= max, `${flag} wants a whole number between ${min} and ${max}, got "${text}".`);

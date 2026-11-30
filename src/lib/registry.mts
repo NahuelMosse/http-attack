@@ -1,6 +1,7 @@
 // The single registry of finding rules. SKILL.md's severity table is checked against it by the test suite.
 // A finding id is `<rule>:<probe>:<target>`; the probe and the target never contain generated values (row ids, run tags).
 
+import { UnknownRuleError } from './errors.mjs';
 import type { Severity } from './types.mjs';
 
 export const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low'];
@@ -50,7 +51,7 @@ export const RULES: Record<string, { severity: Severity | null; meaning: string 
 };
 
 export const severityOf = (rule: string): Severity | null => {
-  if (!(rule in RULES)) throw new Error(`unknown rule ${rule}`);
+  if (!(rule in RULES)) throw new UnknownRuleError(`unknown rule ${rule}`);
   return RULES[rule].severity;
 };
 

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { checkBody, errorPosition, readBodyFile, toPath } from './args.mjs';
 import { formToJson } from './body.mjs';
-import { errCode, UsageError } from './errors.mjs';
+import { errCode, failAt as fail } from './errors.mjs';
 import { RULES } from './registry.mjs';
 export const DEFAULT_CONFIG_FILE = 'http-attack.config.json';
 // Settings that describe the app and may be given for every route at once.
@@ -27,9 +27,6 @@ const TOP_KEYS = [
     'searches',
     'uniques',
 ];
-function fail(file, msg) {
-    throw new UsageError(`${file}: ${msg}`);
-}
 const checkRoute = (file, where, s, { top }) => {
     if (s === null || typeof s !== 'object' || Array.isArray(s))
         fail(file, `${where} must be an object.`);

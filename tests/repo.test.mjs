@@ -82,3 +82,15 @@ test('the compiled scripts are what src/ compiles to', () => {
   const stale = fresh.filter((f) => readFileSync(join(out, f), 'utf8') !== readFileSync(join(SCRIPTS, f), 'utf8'));
   assert.deepEqual(stale, [], 'run npm run build and commit the result');
 });
+
+// A tag can be moved to other code; a commit cannot.
+test('every GitHub Action is pinned to a commit SHA', () => {
+  const dir = join(ROOT, '.github', 'workflows');
+  const unpinned = [];
+  for (const file of readdirSync(dir)) {
+    for (const m of readFileSync(join(dir, file), 'utf8').matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)) {
+      if (!/@[0-9a-f]{40}$/.test(m[1])) unpinned.push(`${file}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(unpinned, []);
+});

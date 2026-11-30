@@ -2,7 +2,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { wire } from '../body.mjs';
-import { errCode, UsageError } from '../errors.mjs';
+import { errCode, PersistError, UsageError } from '../errors.mjs';
 import { granted, is2xx, is3xx } from '../http.mjs';
 import type { Run } from '../run.mjs';
 import type { Config } from '../types.mjs';
@@ -87,7 +87,7 @@ export async function persistSave(run: Run, file: string): Promise<PersistResult
   refuseToOverwrite(file);
   const p = wire(w, run.settings(w.method, w.path));
   const res = await run.client.send(w.method, w.path, { body: p.text, type: p.type, common: false });
-  if (res.s === null) throw new Error(`the create did not answer: ${res.err}`);
+  if (res.s === null) throw new PersistError(`the create did not answer: ${res.err}`);
   if (!granted(res))
     throw new UsageError(
       is3xx(res.s)
@@ -100,7 +100,7 @@ export async function persistSave(run: Run, file: string): Promise<PersistResult
   try {
     writeFileSync(file, JSON.stringify({ item, status: read.s, body: read.text }, null, 2));
   } catch (e) {
-    throw new Error(`cannot write ${file}: ${errCode(e)}`);
+    throw new PersistError(`cannot write ${file}: ${errCode(e)}`);
   }
   return {
     ok: is2xx(read.s),
