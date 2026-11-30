@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formToJson } from './body.mjs';
-import { errCode, UsageError } from './errors.mjs';
+import { errCode, ensure as need, UsageError } from './errors.mjs';
 import type { ParsedOptions, WriteRequest } from './types.mjs';
 
 type Env = NodeJS.ProcessEnv;
@@ -68,10 +68,6 @@ Tuning
 
 Exit codes: 0 no findings (after suppressions) · 1 findings · 2 the run could not complete (crash, bad argument, app
 down, zero probes run, probes not run).`;
-
-function need(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new UsageError(msg);
-}
 
 const intFlag = (flag: string, text: string, min: number, max: number): number => {
   const n = Number(text);

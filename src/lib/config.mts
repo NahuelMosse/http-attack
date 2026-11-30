@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { checkBody, errorPosition, readBodyFile, toPath } from './args.mjs';
 import { formToJson } from './body.mjs';
-import { errCode, UsageError } from './errors.mjs';
+import { errCode, failAt as fail } from './errors.mjs';
 import { RULES } from './registry.mjs';
 import type { Config, IgnoreEntry, Row, Settings, WriteRequest } from './types.mjs';
 
@@ -35,10 +35,6 @@ const TOP_KEYS = [
   'searches',
   'uniques',
 ];
-
-function fail(file: string, msg: string): never {
-  throw new UsageError(`${file}: ${msg}`);
-}
 
 const checkRoute = (file: string, where: string, s: Raw, { top }: { top: boolean }): void => {
   if (s === null || typeof s !== 'object' || Array.isArray(s)) fail(file, `${where} must be an object.`);
