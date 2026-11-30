@@ -42,15 +42,11 @@ export async function resourceProbes(run, w) {
         ['body-never-ends', 'chunked', { 'transfer-encoding': 'chunked' }],
         ['body-never-ends-length', 'Content-Length', { 'content-length': CLAIMED_LENGTH }],
     ];
-    for (const [probe, label, framing] of framings) {
-        const endless = spec(probe, `body that never ends (${label})`);
-        if (limit + 1 > MAX_STREAM) {
-            run.notRun(endless, `bodyLimit ${limit} is above the ${mb(MAX_STREAM)} MB this probe will send`);
-            continue;
-        }
-        const expected = st.bodyLimit
-            ? '413 once over the limit'
-            : '413 once over the limit, or 408 / connection closed within the request timeout';
+    // The two framings do not depend on each other: both bodies are sent at once, each waiting out its own silence, and the
+    // rows are recorded in order afterwards.
+    const attempts = framings.map(async ([, , framing]) => {
+        if (limit + 1 > MAX_STREAM)
+            return null;
         const send = () => client.stream(w.method, w.path, { 'content-type': p.type, ...framing }, limit + 1, 64 << 10, {
             stopAfterMs: opts.hangMs,
             prefix: json ? '{"x":"' : 'x=',
@@ -60,6 +56,19 @@ export async function resourceProbes(run, w) {
         let v = await send();
         if (st.bodyLimit && v.kind === 'closed' && (await client.alive()))
             v = await send();
+        return v;
+    });
+    const outcomes = await Promise.all(attempts);
+    for (const [i, [probe, label]] of framings.entries()) {
+        const endless = spec(probe, `body that never ends (${label})`);
+        const v = outcomes[i];
+        if (v === null) {
+            run.notRun(endless, `bodyLimit ${limit} is above the ${mb(MAX_STREAM)} MB this probe will send`);
+            continue;
+        }
+        const expected = st.bodyLimit
+            ? '413 once over the limit'
+            : '413 once over the limit, or 408 / connection closed within the request timeout';
         if (!(await client.alive()))
             run.fail('process-died', endless, v.s ?? v.code, expected, 'the app stopped answering');
         else if (v.kind === 'silent')
