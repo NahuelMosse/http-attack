@@ -58,6 +58,9 @@ jobs:
         if: steps.plan.outputs.mode != 'none'
         run: |
           if [ -f package-lock.json ]; then npm ci; else echo "no lockfile, zero dependencies: nothing to install"; fi
+      - name: Build the compiled scripts
+        if: steps.plan.outputs.mode != 'none'
+        run: npm run build
       - if: steps.plan.outputs.mode != 'none'
         run: npm test
       - name: Pack (a branch other than main only shows what would be published)

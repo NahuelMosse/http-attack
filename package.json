@@ -15,8 +15,12 @@
   },
   "type": "module",
   "main": "skills/http-attack/scripts/index.mjs",
+  "types": "skills/http-attack/scripts/index.d.mts",
   "exports": {
-    ".": "./skills/http-attack/scripts/index.mjs",
+    ".": {
+      "types": "./skills/http-attack/scripts/index.d.mts",
+      "default": "./skills/http-attack/scripts/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -36,8 +40,15 @@
     "provenance": true
   },
   "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run build",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test --test-force-exit --test-concurrency=4 tests/args.test.mjs tests/docs.test.mjs tests/repo.test.mjs",
     "test:e2e": "node --test --test-force-exit --test-concurrency=4 tests/api.test.mjs tests/cli.test.mjs tests/findings.test.mjs tests/fixtures.test.mjs tests/origin-host-contract.test.mjs tests/package.test.mjs tests/parity.test.mjs tests/review-fixes.test.mjs tests/race-case-twin.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
   }
 }

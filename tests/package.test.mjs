@@ -22,7 +22,8 @@ test('package.json is publishable and its version matches the plugin manifest', 
   assert.equal(pkg.private, undefined);
   assert.equal(pkg.version, json('.claude-plugin', 'plugin.json').version);
   assert.deepEqual(pkg.bin, { 'http-attack': BIN });
-  assert.deepEqual(pkg.exports, { '.': './skills/http-attack/scripts/index.mjs', './package.json': './package.json' });
+  assert.deepEqual(pkg.exports, { '.': { types: './skills/http-attack/scripts/index.d.mts', default: './skills/http-attack/scripts/index.mjs' }, './package.json': './package.json' });
+  assert.equal(pkg.types, 'skills/http-attack/scripts/index.d.mts');
   assert.deepEqual(pkg.publishConfig, { access: 'public', provenance: true });
   assert.equal(pkg.dependencies, undefined, 'zero runtime dependencies');
   assert.match(pkg.repository.url, /^git\+https:\/\/github\.com\/NahuelMosse\/http-attack\.git$/);
