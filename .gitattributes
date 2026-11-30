@@ -1,1 +1,5 @@
 * text=auto eol=lf
+
+# Compiled by tsc from src/; the sources are the .mts files.
+skills/http-attack/scripts/**/*.mjs linguist-generated
+skills/http-attack/scripts/**/*.d.mts linguist-generated
