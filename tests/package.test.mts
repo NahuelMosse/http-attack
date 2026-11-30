@@ -7,15 +7,15 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { ALICE, attack, BOB, ITEM, ROOT, runCli, SKILL, tempDir } from './helpers/cli.mjs';
-import { startFixture } from './helpers/fixtures.mjs';
+import { ALICE, attack, BOB, ITEM, ROOT, runCli, SKILL, tempDir } from './helpers/cli.mts';
+import { startFixture } from './helpers/fixtures.mts';
 
 const run = promisify(execFile);
-const json = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
+const json = (...p: string[]) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
 const BIN = 'skills/http-attack/scripts/http-attack.mjs';
 
 // npm is a .cmd shim on Windows, which only runs through a shell; every argument passed here is a plain word or a path without spaces.
-const npm = (args, cwd) =>
+const npm = (args: string[], cwd: string) =>
   run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
     cwd,
     encoding: 'utf8',
@@ -44,7 +44,7 @@ test('the tarball holds exactly the expected files, installs into an empty proje
   const { stdout } = await npm(['pack', '--json', '--ignore-scripts', '--pack-destination', dest], ROOT);
   const [packed] = JSON.parse(stdout.slice(stdout.indexOf('[')));
   assert.ok(existsSync(join(dest, packed.filename)), `npm reported ${packed.filename}`);
-  assert.deepEqual(packed.files.map((f) => f.path).sort(), json('tests', 'expected-package-files.json'));
+  assert.deepEqual(packed.files.map((f: { path: string }) => f.path).sort(), json('tests', 'expected-package-files.json'));
 
   const project = tempDir();
   writeFileSync(join(project, 'package.json'), '{"name":"consumer","private":true}');
@@ -74,7 +74,7 @@ test('the tarball holds exactly the expected files, installs into an empty proje
   }
 });
 
-const sourceFiles = (dir) =>
+const sourceFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : [],
   );

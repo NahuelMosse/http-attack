@@ -172,7 +172,7 @@ The skill directory is self-contained: `npx skills add NahuelMosse/http-attack` 
 npm run test:unit                # no servers, seconds: the inner loop
 npm run test:e2e                 # the fixtures and every test that starts a server
 npm test                         # both
-node tests/e2e-fixtures.mjs 3     # attack both fixtures three times: identical results, the fixed one clean
+node --experimental-strip-types tests/e2e-fixtures.mts 3     # attack both fixtures three times: identical results, the fixed one clean
 ```
 
 `tests/fixtures/` holds a deliberately broken API and its fixed twin; the vulnerable one must keep reporting

@@ -52,14 +52,14 @@
   },
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
     "lint": "biome check .",
     "format": "biome check --write .",
     "prepack": "npm run build",
     "test": "npm run test:unit && npm run test:e2e",
-    "test:unit": "node --test --test-force-exit --test-concurrency=4 tests/args.test.mjs tests/body.test.mjs tests/config.test.mjs tests/http.test.mjs tests/openapi.test.mjs tests/report.test.mjs tests/docs.test.mjs tests/errors.test.mjs tests/repo.test.mjs",
-    "test:e2e": "node --test --test-force-exit --test-concurrency=4 tests/api.test.mjs tests/cli.test.mjs tests/findings.test.mjs tests/fixtures.test.mjs tests/origin-host-contract.test.mjs tests/package.test.mjs tests/parity.test.mjs tests/review-fixes.test.mjs tests/race-case-twin.test.mjs",
-    "coverage": "node --test --test-force-exit --test-concurrency=4 --experimental-test-coverage --test-coverage-include=skills/http-attack/scripts/** \"tests/*.test.mjs\" --test-coverage-lines=95 --test-coverage-branches=83 --test-coverage-functions=95"
+    "test:unit": "node --experimental-strip-types --test --test-force-exit --test-concurrency=4 tests/args.test.mts tests/body.test.mts tests/config.test.mts tests/http.test.mts tests/openapi.test.mts tests/report.test.mts tests/docs.test.mts tests/errors.test.mts tests/repo.test.mts",
+    "test:e2e": "node --experimental-strip-types --test --test-force-exit --test-concurrency=4 tests/api.test.mts tests/cli.test.mts tests/findings.test.mts tests/fixtures.test.mts tests/origin-host-contract.test.mts tests/package.test.mts tests/parity.test.mts tests/review-fixes.test.mts tests/race-case-twin.test.mts",
+    "coverage": "node --experimental-strip-types --test --test-force-exit --test-concurrency=4 --experimental-test-coverage --test-coverage-include=skills/http-attack/scripts/** \"tests/*.test.mts\" --test-coverage-lines=95 --test-coverage-branches=83 --test-coverage-functions=95"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

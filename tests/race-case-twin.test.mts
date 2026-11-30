@@ -2,20 +2,29 @@
 // a 5xx; a key that stores both fails its own row (`race-case-twin`), apart from the identical race.
 
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
-import { attack } from './helpers/cli.mjs';
+import { attack } from './helpers/cli.mts';
 
-const bodyOf = async (req) => {
+const bodyOf = async (req: IncomingMessage) => {
   let t = '';
   for await (const c of req) t += c;
   return t;
 };
 
 // `fold`: the key is unique ignoring case; `crash`: storing a folded duplicate throws.
-const start = ({ fold, crash }) =>
-  new Promise((ready) => {
-    const seen = new Set();
+interface Opts {
+  fold?: boolean;
+  crash?: boolean;
+}
+interface Srv {
+  url: string;
+  close: () => Promise<void>;
+}
+const start = ({ fold, crash }: Opts) =>
+  new Promise<Srv>((ready) => {
+    const seen = new Set<string>();
     const server = createServer(async (req, res) => {
       if (req.method !== 'POST' || req.url !== '/u') {
         res.writeHead(req.url === '/' ? 200 : 404);
@@ -32,10 +41,13 @@ const start = ({ fold, crash }) =>
       res.end();
     });
     server.listen(0, '127.0.0.1', () =>
-      ready({ url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((d) => server.close(d)) }),
+      ready({
+        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        close: () => new Promise<void>((d) => server.close(() => d())),
+      }),
     );
   });
-const withServer = async (opts, fn) => {
+const withServer = async <T,>(opts: Opts, fn: (s: Srv) => Promise<T>): Promise<T> => {
   const s = await start(opts);
   try {
     return await fn(s);

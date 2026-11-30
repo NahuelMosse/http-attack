@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { contractOf, openapiProbe } from '../skills/http-attack/scripts/lib/openapi.mjs';
-import { tempDir, writeTemp } from './helpers/cli.mjs';
+import type { Run } from '../skills/http-attack/scripts/lib/run.mjs';
+import { tempDir, writeTemp } from './helpers/cli.mts';
 
 const YAML = `openapi: 3.0.0
 paths:
@@ -43,15 +44,26 @@ test('contractOf reads paths, methods and statuses of a YAML document', () => {
   assert.deepEqual([...ops['GET /items/{id}']], ['200', 'default']);
 });
 
-const fakeRun = (seen) => {
-  const rows = [];
+interface FakeRow {
+  verdict: string;
+  // biome-ignore lint/suspicious/noExplicitAny: the fake records whatever arguments the probe reports with
+  args: any[];
+}
+interface Seen {
+  method: string;
+  path: string;
+  s: number;
+}
+const fakeRun = (seen: Seen[]) => {
+  const rows: FakeRow[] = [];
   const add =
-    (verdict) =>
-    (...args) =>
+    (verdict: string) =>
+    // biome-ignore lint/suspicious/noExplicitAny: the fake records whatever arguments the probe reports with
+    (...args: any[]) =>
       rows.push({ verdict, args });
-  return { rows, client: { seen }, notRun: add('not-run'), fail: add('fail'), pass: add('pass') };
+  return { rows, client: { seen }, notRun: add('not-run'), fail: add('fail'), pass: add('pass') } as unknown as Run & { rows: FakeRow[] };
 };
-const contract = (text) => {
+const contract = (text: string) => {
   const dir = tempDir();
   writeTemp(dir, 'api.yaml', text);
   return `${dir}/api.yaml`;

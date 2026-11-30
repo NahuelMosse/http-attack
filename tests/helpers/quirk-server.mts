@@ -3,35 +3,103 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
-const TOKENS = { 'Bearer alice': 'alice', 'Bearer bob': 'bob' };
+export interface QuirkOptions {
+  setCookie?: boolean;
+  bareItems?: boolean;
+  noLimit?: boolean;
+  keep?: number;
+  loginRedirect?: boolean;
+  maxHeaderSize?: number;
+  streamLimit?: number;
+  streamReset?: boolean;
+  bare413?: boolean;
+  streamStatus?: number;
+  resetFirstOrigin?: boolean;
+  hostValidates?: boolean | number;
+  origin400?: boolean;
+  head500?: boolean;
+  bearerScope?: boolean;
+  basicRead?: boolean;
+  leak?: string;
+  repoFile?: boolean;
+  publicRead?: boolean;
+  openWrite?: boolean;
+  faultFile?: string;
+  faultIgnored?: boolean;
+  tokenSkipsCsrf?: boolean;
+  csrf422?: boolean;
+  requireQ?: boolean;
+  noHead?: boolean | string;
+  dropBadJson?: boolean;
+  authHeader?: string;
+  conflictRedirect?: boolean | string;
+  storedDuplicates?: boolean;
+  idempotentCreate?: boolean;
+  prg?: boolean;
+  publicItems?: boolean;
+  pathParam500?: boolean;
+  likeWild?: boolean;
+  envelope?: boolean;
+  jsonApi?: boolean;
+  utf8Replace?: boolean;
+  nested?: boolean;
+  uuid?: boolean;
+  dropBigAfterStoring?: boolean;
+  noLocation?: boolean;
+  stackLeak?: boolean;
+}
 
-export async function startQuirkServer(q = {}) {
-  const items = [];
-  const things = [];
+export interface QuirkServer {
+  requests: { method: string | undefined; url: string | undefined; headers: IncomingMessage['headers'] }[];
+  port: number;
+  url: string;
+  close: () => Promise<void>;
+}
+
+interface Item {
+  id: number | string;
+  owner: string | undefined;
+  name: string;
+  email: string;
+}
+
+interface Thing {
+  id: number;
+  key: string | undefined;
+}
+
+type BodyRequest = IncomingMessage & { cachedBody?: Promise<Buffer>; overflow?: boolean };
+
+const TOKENS: Record<string, string> = { 'Bearer alice': 'alice', 'Bearer bob': 'bob' };
+
+export async function startQuirkServer(q: QuirkOptions = {}): Promise<QuirkServer> {
+  const items: Item[] = [];
+  const things: Thing[] = [];
   let seq = 0;
   let bigDropped = false; // dropBigAfterStoring: only the first large body loses its answer
-  const resetDone = new Set(); // origins whose first request was reset (resetFirstOrigin)
-  const requests = [];
-  const json = (res, s, body, extra = {}) => {
+  const resetDone = new Set<string>(); // origins whose first request was reset (resetFirstOrigin)
+  const requests: QuirkServer['requests'] = [];
+  const json = (res: ServerResponse, s: number, body?: unknown, extra: OutgoingHttpHeaders = {}) => {
     if (res.headersSent) return;
-    const headers = {
+    const headers: OutgoingHttpHeaders = {
       'content-type': 'application/json',
       'x-request-id': 'r',
       'cache-control': 'no-store',
       ...(q.setCookie ? { 'set-cookie': 'sid=1; HttpOnly' } : {}),
       ...extra,
     };
-    if (q.bareItems && /^\/items\/[^/?]+/.test(res.req.url)) delete headers['x-request-id']; // item routes answer without the request id
+    if (q.bareItems && /^\/items\/[^/?]+/.test(res.req.url ?? '')) delete headers['x-request-id']; // item routes answer without the request id
     res.writeHead(s, headers);
     res.end(body === undefined ? '' : JSON.stringify(body));
   };
-  const readBody = (req) =>
-    (req.cachedBody ??= new Promise((done) => {
-      const parts = [];
+  const readBody = (req: BodyRequest): Promise<Buffer> =>
+    (req.cachedBody ??= new Promise<Buffer>((done) => {
+      const parts: Buffer[] = [];
       let size = 0;
-      req.on('data', (d) => {
+      req.on('data', (d: Buffer) => {
         size += d.length;
         if (q.noLimit || size < (q.keep ?? 1 << 20)) parts.push(d);
       });
@@ -40,16 +108,17 @@ export async function startQuirkServer(q = {}) {
         done(Buffer.concat(parts));
       });
     }));
-  const unauthorized = (res) =>
+  const unauthorized = (res: ServerResponse) =>
     q.loginRedirect ? json(res, 302, undefined, { location: '/login' }) : json(res, 401, { error: 'unauthorized' });
 
-  const server = createServer(q.maxHeaderSize ? { maxHeaderSize: q.maxHeaderSize } : {}, async (req, res) => {
+  const server = createServer(q.maxHeaderSize ? { maxHeaderSize: q.maxHeaderSize } : {}, async (req: BodyRequest, res) => {
     requests.push({ method: req.method, url: req.url, headers: req.headers });
-    if (q.streamLimit && req.method === 'POST') {
+    const streamLimit = q.streamLimit;
+    if (streamLimit && req.method === 'POST') {
       let n = 0;
-      req.on('data', (d) => {
+      req.on('data', (d: Buffer) => {
         n += d.length;
-        if (n <= q.streamLimit || res.headersSent) return;
+        if (n <= streamLimit || res.headersSent) return;
         if (q.streamReset) return req.socket.destroy(); // cut with a reset instead of a 413
         if (q.bare413 && req.headers['transfer-encoding']) {
           res.writeHead(413, { 'content-type': 'application/json', connection: 'close' });
@@ -71,7 +140,7 @@ export async function startQuirkServer(q = {}) {
       return res.end();
     }
     try {
-      const url = new URL(req.url, 'http://x');
+      const url = new URL(req.url ?? '', 'http://x');
       const path = url.pathname;
       if (path === '/' || path === '/health') return json(res, 200, { ok: true });
       if (path === '/login') return json(res, 200, { login: true });
@@ -112,13 +181,14 @@ export async function startQuirkServer(q = {}) {
         return res.end();
       }
       if (q.dropBadJson && req.method === 'POST' && (await readBody(req)).toString() === '{"x":') return req.socket.destroy();
+      const sessions: Record<string, string> = { 'session=alice': 'alice', 'session=bob': 'bob' };
       const who = q.authHeader
         ? req.headers[q.authHeader] === 'alice-token'
           ? 'alice'
           : req.headers[q.authHeader] === 'bob-token'
             ? 'bob'
             : undefined
-        : (TOKENS[req.headers.authorization] ?? { 'session=alice': 'alice', 'session=bob': 'bob' }[req.headers.cookie]);
+        : (TOKENS[req.headers.authorization ?? ''] ?? sessions[req.headers.cookie ?? '']);
 
       if (path === '/things' && req.method === 'POST') {
         // POST that stores without a unique key, or idempotently
@@ -169,7 +239,7 @@ export async function startQuirkServer(q = {}) {
           if (q.jsonApi ? req.headers['content-type'] !== want : type !== want) return json(res, 415, { error: 'media type' });
           const buf = await readBody(req);
           if (req.overflow) return json(res, 413, { error: 'too large' });
-          let text;
+          let text: string;
           if (q.utf8Replace) text = buf.toString('utf8');
           else
             try {
@@ -178,7 +248,8 @@ export async function startQuirkServer(q = {}) {
               return json(res, 400, { error: 'utf8' });
             }
           if (buf.length >= (q.keep ?? 1 << 20) && !q.noLimit) return json(res, 413, { error: 'too large' });
-          let b;
+          // biome-ignore lint/suspicious/noExplicitAny: the request body is arbitrary JSON
+          let b: any;
           try {
             b = JSON.parse(text);
           } catch {
@@ -199,18 +270,18 @@ export async function startQuirkServer(q = {}) {
       }
       return json(res, 404, { error: 'not found' });
     } catch (e) {
-      json(res, 500, q.stackLeak === false ? { error: 'internal' } : { error: String(e.stack ?? e) });
+      json(res, 500, q.stackLeak === false ? { error: 'internal' } : { error: String((e as Error).stack ?? e) });
     }
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   return {
     requests,
-    port: server.address().port,
-    url: `http://127.0.0.1:${server.address().port}`,
+    port: (server.address() as AddressInfo).port,
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     close: () =>
-      new Promise((r) => {
+      new Promise<void>((r) => {
         server.closeAllConnections?.();
-        server.close(r);
+        server.close(() => r());
       }),
   };
 }

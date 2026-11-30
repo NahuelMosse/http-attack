@@ -1,5 +1,5 @@
 // A deliberately broken API, to prove that http-attack finds what it claims to find.
-// node vulnerable-server.mjs <port | 0> <sqlite-file | :memory:>   Users: "Authorization: Bearer alice" / "Bearer bob", or "Cookie: session=alice" / "session=bob".
+// node vulnerable-server.mts <port | 0> <sqlite-file | :memory:>   Users: "Authorization: Bearer alice" / "Bearer bob", or "Cookie: session=alice" / "session=bob".
 // Every defect below is one the script must report. Do not copy this code.
 //
 // Defects and the finding ids each produces. tests/expected-vulnerable.json pins the same ids; a test keeps both in step.
@@ -89,10 +89,22 @@
 //   id: process-died:database-fault:POST /items
 
 import { randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 
-const [port, file] = process.argv.slice(2);
+interface ItemRow {
+  id: number;
+  name: string;
+  email: string;
+}
+interface NoteRow {
+  id: number;
+  title: string;
+}
+type Headers = Record<string, string>;
+
+const [port, file] = process.argv.slice(2) as [string, string];
 const db = new DatabaseSync(file);
 db.exec('PRAGMA synchronous = OFF'); // durability is irrelevant for a fixture; skipping the fsync keeps writes fast on a slow disk
 db.exec(
@@ -100,25 +112,25 @@ db.exec(
     'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, title TEXT)',
 );
 
-const reply = (res, status, body, extra = {}) => {
+const reply = (res: ServerResponse, status: number, body?: unknown, extra: Headers = {}) => {
   res.writeHead(status, { 'content-type': 'application/json', 'x-request-id': randomUUID(), 'cache-control': 'no-store', ...extra });
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
 // Bearer tokens or a session cookie (session=alice / session=bob): the cookie is what the CSRF probes attack.
-const userOf = (req) =>
-  ({ 'Bearer alice': 'alice', 'Bearer bob': 'bob' })[req.headers.authorization] ??
-  { 'session=alice': 'alice', 'session=bob': 'bob' }[req.headers.cookie];
-const readAll = (req) =>
-  new Promise((done) => {
-    const parts = [];
-    req.on('data', (d) => parts.push(d));
+const userOf = (req: IncomingMessage): string | undefined =>
+  (({ 'Bearer alice': 'alice', 'Bearer bob': 'bob' }) as Headers)[req.headers.authorization ?? ''] ??
+  ({ 'session=alice': 'alice', 'session=bob': 'bob' } as Headers)[req.headers.cookie ?? ''];
+const readAll = (req: IncomingMessage) =>
+  new Promise<string>((done) => {
+    const parts: Buffer[] = [];
+    req.on('data', (d: Buffer) => parts.push(d));
     req.on('end', () => done(Buffer.concat(parts).toString()));
   });
 
 // No 'clientError' handler: Node's parser answers malformed requests without the common headers.
 createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://local'); // "//" throws; "//items" becomes host "items"
+    const url = new URL(req.url as string, 'http://local'); // "//" throws; "//items" becomes host "items"
     const path = decodeURIComponent(url.pathname); // "%" throws
     if (path === '/') return reply(res, 200, { ok: true });
     if (path === '/.git/config') {
@@ -128,7 +140,7 @@ createServer(async (req, res) => {
     if (path === '/notes' && req.method === 'POST') {
       // no authentication, no unique key, no CSRF check, no body limit
       const raw = await readAll(req);
-      let b;
+      let b: { title?: unknown };
       try {
         b = JSON.parse(raw);
       } catch {
@@ -141,7 +153,7 @@ createServer(async (req, res) => {
     }
     const note = path.match(/^\/notes\/(\d+)$/);
     if (note) {
-      const row = db.prepare('SELECT id, title FROM notes WHERE id = ?').get(Number(note[1]));
+      const row = db.prepare('SELECT id, title FROM notes WHERE id = ?').get(Number(note[1])) as NoteRow | undefined;
       return row ? reply(res, 200, row) : reply(res, 404, { error: 'not found' });
     }
     const who = userOf(req);
@@ -158,8 +170,8 @@ createServer(async (req, res) => {
       }
       if (req.method === 'POST') {
         const raw = await readAll(req); // the whole body is read before the content type is looked at
-        if (req.headers['content-type'].split(';')[0] !== 'application/json') return reply(res, 415, { error: 'json only' }); // crashes without the header; case-sensitive
-        let b;
+        if ((req.headers['content-type'] as string).split(';')[0] !== 'application/json') return reply(res, 415, { error: 'json only' }); // crashes without the header; case-sensitive
+        let b: { name?: unknown; email?: unknown };
         try {
           b = JSON.parse(raw);
         } catch {
@@ -177,7 +189,7 @@ createServer(async (req, res) => {
     const m = path.match(/^\/items\/(\d+)$/);
     if (m) {
       if (!who) return reply(res, 401, { error: 'unauthorized' });
-      const item = db.prepare('SELECT id, name, email FROM items WHERE id = ?').get(Number(m[1])); // no owner check
+      const item = db.prepare('SELECT id, name, email FROM items WHERE id = ?').get(Number(m[1])) as ItemRow | undefined; // no owner check
       if (!item) return reply(res, 404, { error: 'not found' });
       if (req.method === 'GET') return reply(res, 200, item);
       if (req.method === 'DELETE') {
@@ -188,12 +200,12 @@ createServer(async (req, res) => {
     }
     return reply(res, 404, { error: 'not found' });
   } catch (e) {
-    reply(res, 500, { error: String(e.stack) }); // leaks the stack
-    if (/database is locked/.test(e.message))
+    reply(res, 500, { error: String((e as Error).stack) }); // leaks the stack
+    if (/database is locked/.test((e as Error).message))
       setImmediate(() => {
         throw e;
       }); // a database error escapes the handler and kills the process
   }
-}).listen(Number(port), '127.0.0.1', function listening() {
-  console.log(`vulnerable on ${this.address().port}`);
+}).listen(Number(port), '127.0.0.1', function listening(this: Server) {
+  console.log(`vulnerable on ${(this.address() as AddressInfo).port}`);
 });

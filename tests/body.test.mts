@@ -13,8 +13,9 @@ import {
   withValue,
   withValueAt,
 } from '../skills/http-attack/scripts/lib/body.mjs';
+import type { WriteRequest } from '../src/lib/types.mts';
 
-const json = (body, extra = {}) => ({ method: 'POST', path: '/items', body, ...extra });
+const json = (body: string, extra: Partial<WriteRequest> = {}): WriteRequest => ({ method: 'POST', path: '/items', body, ...extra });
 
 test('isJsonBody follows the body or the declared media type', () => {
   assert.equal(isJsonBody(json('{"a":1}')), true);
@@ -66,7 +67,7 @@ test('wire honors the vary setting and reports a pointer that misses', () => {
   const ok = wire(body, { vary: '/item/email' }, 1);
   assert.match(JSON.parse(ok.text).item.email, /^a-.*1@b\.co$/);
   const bad = wire(body, { vary: '/missing' });
-  assert.match(bad.error, /does not point at a string/);
+  assert.match(bad.error as string, /does not point at a string/);
   assert.equal(bad.varied, false);
 });
 
@@ -75,18 +76,15 @@ test('wire reports a body that is not JSON and varies a form field', () => {
   const form = wire(json('name=Ana&email=ana%40example.com'), {}, 3);
   assert.equal(form.form, true);
   assert.equal(form.type, 'application/x-www-form-urlencoded');
-  assert.match(new URLSearchParams(form.text).get('email'), /^ana-.*3@example\.com$/);
+  assert.match(new URLSearchParams(form.text).get('email') as string, /^ana-.*3@example\.com$/);
   assert.deepEqual(form.path, ['email']);
 });
 
 test('withField edits one string field of a JSON or form body', () => {
   const p = wire(json('{"name":"Ana"}'));
-  assert.match(
-    withField(p, (v) => v.toUpperCase()),
-    /^\{"name":"ANA-[A-Z0-9]+"\}$/,
-  );
+  assert.match(withField(p, (v) => v.toUpperCase()) as string, /^\{"name":"ANA-[A-Z0-9]+"\}$/);
   const form = wire(json('name=Ana'));
-  assert.equal(new URLSearchParams(withField(form, () => 'z')).get('name'), 'z');
+  assert.equal(new URLSearchParams(withField(form, () => 'z') as string).get('name'), 'z');
   assert.equal(
     withField({ text: '{}', type: 'application/json', path: null, varied: false }, () => 'z'),
     null,
@@ -97,14 +95,14 @@ test('stringFields, withValueAt and withValue replace a string with another type
   const p = wire(json('{"a":"x","b":{"c":"y"},"n":1}'));
   assert.deepEqual(stringFields(p), [['a'], ['b', 'c']]);
   assert.deepEqual(JSON.parse(withValueAt(p, ['b', 'c'], null)).b, { c: null });
-  assert.equal(JSON.parse(withValue(p, 5)).a, 5);
+  assert.equal(JSON.parse(withValue(p, 5) as string).a, 5);
   assert.deepEqual(stringFields(wire(json('a=1'))), []);
   assert.equal(withValue(wire(json('a=1')), 5), null);
 });
 
 test('splitAtField cuts the body around the edited string', () => {
   const p = wire(json('{"a":"x"}'));
-  const [before, after] = splitAtField(p);
+  const [before, after] = splitAtField(p) as string[];
   assert.equal(before, '{"a":"');
   assert.equal(after, '"}');
   assert.equal(splitAtField({ text: '{}', type: 'application/json', path: null, varied: false }), null);
