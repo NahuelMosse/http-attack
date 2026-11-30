@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { ROOT } from './helpers/cli.mjs';
+import { join, relative } from 'node:path';
+import { ROOT, tempDir } from './helpers/cli.mjs';
 
 const tracked = () => execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
 const TEXT = /\.(mjs|js|json|md|yml|yaml|txt|ps1|sh)$|(^|\/)(LICENSE|NOTICES\.md)$/;
@@ -50,4 +50,18 @@ test('a temp dir made by the test helpers is removed when the process exits', ()
 // A copy of the skill directory alone (npx skills add) must still carry the license.
 test('the skill directory carries the same LICENSE as the repository', () => {
   assert.equal(readFileSync(join(ROOT, 'skills', 'http-attack', 'LICENSE'), 'utf8'), readFileSync(join(ROOT, 'LICENSE'), 'utf8'));
+});
+
+const filesUnder = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(join(dir, e.name)) : [join(dir, e.name)]));
+const SCRIPTS = join(ROOT, 'skills', 'http-attack', 'scripts');
+
+// The skill and the npm package ship the compiled sources: a change to src/ without `npm run build` would publish stale code.
+test('the compiled scripts are what src/ compiles to', () => {
+  const out = tempDir();
+  const tsc = spawnSync(process.execPath, [join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '--outDir', out], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(tsc.status, 0, tsc.stdout + tsc.stderr);
+  const fresh = filesUnder(out).map((f) => relative(out, f)).sort();
+  assert.deepEqual(filesUnder(SCRIPTS).map((f) => relative(SCRIPTS, f)).sort(), fresh, 'run npm run build: the set of compiled files differs');
+  const stale = fresh.filter((f) => readFileSync(join(out, f), 'utf8') !== readFileSync(join(SCRIPTS, f), 'utf8'));
+  assert.deepEqual(stale, [], 'run npm run build and commit the result');
 });
