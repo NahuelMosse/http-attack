@@ -17,3 +17,8 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # @types/node describes the oldest Node the package supports (engines: >=22.13); a newer major would let the
+    # type check accept APIs that Node 22 lacks. It moves to a new major only together with engines.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
