@@ -1,23 +1,27 @@
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { UsageError, errCode } from '../errors.mjs';
-import { granted, is2xx } from '../http.mjs';
 import { wire } from '../body.mjs';
+import { errCode, UsageError } from '../errors.mjs';
+import { granted, is2xx, is3xx } from '../http.mjs';
 import { itemLabel, itemUrlOf } from './auth.mjs';
-import { is3xx } from '../http.mjs';
-const real = (p) => { try {
-    return realpathSync(p);
-}
-catch {
-    return p;
-} };
+const real = (p) => {
+    try {
+        return realpathSync(p);
+    }
+    catch {
+        return p;
+    }
+};
 // The state file is read and written by the tool: keep it inside the working directory, the temp directory or the config's persistDir.
 export const checkPersistPath = (file, config, cwd) => {
     const abs = resolve(cwd, file);
     const target = join(real(dirname(abs)), basename(abs));
     const roots = [cwd, tmpdir(), config.persistDir].filter((p) => Boolean(p)).map(real);
-    const inside = roots.some((root) => { const rel = relative(root, target); return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel); });
+    const inside = roots.some((root) => {
+        const rel = relative(root, target);
+        return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+    });
     if (!inside)
         throw new UsageError(`${file} is outside the working directory and the temp directory: set "persistDir" in the config file to allow it.`);
 };
@@ -26,7 +30,10 @@ const canonical = (value, ignore) => {
         return value.map((v) => canonical(v, ignore));
     if (value && typeof value === 'object') {
         const object = value;
-        return Object.fromEntries(Object.keys(object).filter((k) => !ignore.includes(k)).sort().map((k) => [k, canonical(object[k], ignore)]));
+        return Object.fromEntries(Object.keys(object)
+            .filter((k) => !ignore.includes(k))
+            .sort()
+            .map((k) => [k, canonical(object[k], ignore)]));
     }
     return value;
 };
@@ -55,7 +62,9 @@ const refuseToOverwrite = (file) => {
     try {
         state = JSON.parse(existing);
     }
-    catch { /* not JSON */ }
+    catch {
+        /* not JSON */
+    }
     if (typeof state?.item !== 'string' || !('status' in state) || !('body' in state))
         throw new UsageError(`--persist-save: ${file} exists and is not a state file written by --persist-save: it is not overwritten.`);
 };
@@ -69,7 +78,9 @@ export async function persistSave(run, file) {
     if (res.s === null)
         throw new Error(`the create did not answer: ${res.err}`);
     if (!granted(res))
-        throw new UsageError(is3xx(res.s) ? `The create was redirected to login (${res.headers.location}): the credentials do not work.` : `The create answered ${res.s}: nothing was saved.`);
+        throw new UsageError(is3xx(res.s)
+            ? `The create was redirected to login (${res.headers.location}): the credentials do not work.`
+            : `The create answered ${res.s}: nothing was saved.`);
     const item = itemUrlOf(res, { base: run.client.base, itemPath: run.itemPath });
     if (!item)
         throw new UsageError(`The create answered ${res.s} without a readable location (give --item-path).`);
@@ -80,7 +91,11 @@ export async function persistSave(run, file) {
     catch (e) {
         throw new Error(`cannot write ${file}: ${errCode(e)}`);
     }
-    return { ok: is2xx(read.s), message: `saved ${item} (${read.s}) to ${file}. Restart the app, then run --persist-verify ${file}.`, data: { mode: 'persist-save', item, status: read.s } };
+    return {
+        ok: is2xx(read.s),
+        message: `saved ${item} (${read.s}) to ${file}. Restart the app, then run --persist-verify ${file}.`,
+        data: { mode: 'persist-save', item, status: read.s },
+    };
 }
 export async function persistVerify(run, file) {
     let saved;
@@ -97,6 +112,12 @@ export async function persistVerify(run, file) {
     return {
         ok: same,
         message: `${same ? 'PASS' : 'FAIL critical'}  GET ${saved.item} after restart: ${now.s} (before: ${saved.status})${same ? '' : ' - expected the same status and body: the data is not durable'}`,
-        data: { mode: 'persist-verify', ...(same ? {} : { id: `not-durable:persist-verify:GET ${itemLabel(saved.item)}`, rule: 'not-durable', severity: 'critical' }), item: saved.item, status: now.s, savedStatus: saved.status },
+        data: {
+            mode: 'persist-verify',
+            ...(same ? {} : { id: `not-durable:persist-verify:GET ${itemLabel(saved.item)}`, rule: 'not-durable', severity: 'critical' }),
+            item: saved.item,
+            status: now.s,
+            savedStatus: saved.status,
+        },
     };
 }

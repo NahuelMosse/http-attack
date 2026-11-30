@@ -52,7 +52,9 @@ export function wire(w, settings = {}, n = nextCounter()) {
     const type = w.contentType ?? settings.contentType ?? (isJsonBody(w) ? JSON_TYPE : FORM);
     if (!isJsonBody(w)) {
         const entries = [...new URLSearchParams(w.body)];
-        const key = settings.vary ? entries.find(([k]) => k === settings.vary)?.[0] : (entries.find(([, v]) => isFree(v) && v.includes('@')) ?? entries.find(([, v]) => isFree(v)))?.[0];
+        const key = settings.vary
+            ? entries.find(([k]) => k === settings.vary)?.[0]
+            : (entries.find(([, v]) => isFree(v) && v.includes('@')) ?? entries.find(([, v]) => isFree(v)))?.[0];
         const out = entries.map(([k, v]) => [k, k === key ? tagged(v, tag) : v]);
         return { text: new URLSearchParams(out).toString(), type, form: true, path: key ? [key] : null, varied: key !== undefined };
     }
@@ -67,8 +69,14 @@ export function wire(w, settings = {}, n = nextCounter()) {
     if (path)
         setAt(value, path, tagged(getAt(value, path), tag));
     const fieldPath = path ?? stringLeaves(value)[0] ?? null;
-    return { text: JSON.stringify(value), type, path: fieldPath, varied: path !== null, value,
-        error: settings.vary && !path ? `--vary "${settings.vary}" does not point at a string in the body` : undefined };
+    return {
+        text: JSON.stringify(value),
+        type,
+        path: fieldPath,
+        varied: path !== null,
+        value,
+        error: settings.vary && !path ? `--vary "${settings.vary}" does not point at a string in the body` : undefined,
+    };
 }
 // The same wire body with one string field replaced by `make(current)`. Returns null when the body has no string field.
 export function withField(p, make) {
@@ -103,4 +111,7 @@ export function splitAtField(p) {
     const text = withField(p, () => 'MARKER');
     return text === null ? null : text.split('MARKER');
 }
-export const caseVariant = (type) => `${type.split(';')[0].trim().replace(/(^|[/+.-])([a-z])/g, (_m, sep, ch) => sep + ch.toUpperCase())}; charset=utf-8`;
+export const caseVariant = (type) => `${type
+    .split(';')[0]
+    .trim()
+    .replace(/(^|[/+.-])([a-z])/g, (_m, sep, ch) => sep + ch.toUpperCase())}; charset=utf-8`;

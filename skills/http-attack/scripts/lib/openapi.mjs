@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { errCode } from './errors.mjs';
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options'];
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // The declared statuses per operation of an OpenAPI document: { 'GET /items/{id}': Set('200', '404') }. JSON is parsed;
 // YAML is read by a minimal indentation parser (`paths:` > path > method > `responses:` > status keys).
 export function contractOf(text) {
@@ -11,7 +11,9 @@ export function contractOf(text) {
     try {
         doc = JSON.parse(text);
     }
-    catch { /* YAML */ }
+    catch {
+        /* YAML */
+    }
     if (doc) {
         for (const [p, item] of Object.entries(doc.paths ?? {})) {
             for (const m of HTTP_METHODS)
@@ -80,7 +82,15 @@ export function openapiProbe(run, file) {
     const templates = Object.keys(ops).map((key) => {
         const at = key.indexOf(' ');
         const tpl = key.slice(at + 1);
-        return { key, method: key.slice(0, at), tpl, re: new RegExp(`^${tpl.split(/\{[^}]*\}/).map(escape).join('[^/]+')}/?$`) };
+        return {
+            key,
+            method: key.slice(0, at),
+            tpl,
+            re: new RegExp(`^${tpl
+                .split(/\{[^}]*\}/)
+                .map(escapeRegex)
+                .join('[^/]+')}/?$`),
+        };
     });
     if (!templates.length) {
         run.notRun(spec('openapi', 'contract', `--openapi ${basename(file)}`), 'no operation found under `paths`');
@@ -89,7 +99,9 @@ export function openapiProbe(run, file) {
     const reported = new Set();
     let judged = 0;
     for (const { method, path, s } of run.client.seen) {
-        const hit = templates.filter((t) => t.method === method && t.re.test(path)).sort((a, b) => a.tpl.split('{').length - b.tpl.split('{').length)[0];
+        const hit = templates
+            .filter((t) => t.method === method && t.re.test(path))
+            .sort((a, b) => a.tpl.split('{').length - b.tpl.split('{').length)[0];
         if (!hit)
             continue;
         judged++;

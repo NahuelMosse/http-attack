@@ -1,33 +1,31 @@
+import type { ParsedArgs } from './args.mjs';
 import { HELP, parseArgs } from './args.mjs';
+import { formToJson } from './body.mjs';
 import { applyIgnores, checkIgnore, loadConfig, unusedRoutes } from './config.mjs';
 import { UsageError } from './errors.mjs';
+import type { Client } from './http.mjs';
 import { createClient } from './http.mjs';
-import { EXIT } from './registry.mjs';
-import { exitCode, renderJson, renderText, summarize } from './report.mjs';
-import { Run } from './run.mjs';
-import { accessProbes, csrfProbes, inferTemplate, legitWrite, notRunDependents, readsWithoutCredentials } from './probes/auth.mjs';
 import { openapiProbe } from './openapi.mjs';
+import { accessProbes, csrfProbes, inferTemplate, legitWrite, notRunDependents, readsWithoutCredentials } from './probes/auth.mjs';
 import { faultProbe } from './probes/fault.mjs';
-import { ambientProbe, foreignHostProbe, foreignOriginProbes, legitRead } from './probes/origin.mjs';
-import { formToJson } from './body.mjs';
 import { malformedInput } from './probes/input.mjs';
+import { ambientProbe, foreignHostProbe, foreignOriginProbes, legitRead } from './probes/origin.mjs';
 import { parserProbes } from './probes/parser.mjs';
 import { pathProbes } from './probes/paths.mjs';
 import { checkPersistPath, persistSave, persistVerify } from './probes/persist.mjs';
 import { raceProbe } from './probes/race.mjs';
 import { resourceProbes } from './probes/resources.mjs';
 import { searchProbes } from './probes/search.mjs';
-import type { Config, IgnoreEntry, Legit, Options, ParsedOptions, Res, WriteRequest } from './types.mjs';
+import { EXIT } from './registry.mjs';
 import type { Report } from './report.mjs';
-import type { Client } from './http.mjs';
-import type { ParsedArgs } from './args.mjs';
-
-const MAX_MISSING_LISTED = 10;
+import { exitCode, renderJson, renderText, summarize } from './report.mjs';
+import { Run } from './run.mjs';
+import type { Config, IgnoreEntry, Legit, Options, ParsedOptions, Res, WriteRequest } from './types.mjs';
 
 // `--ignore` ids get the same checks as the config file's entries; one already in the config keeps its own reason.
 function cliIgnores(ids: string[], own: IgnoreEntry[]): IgnoreEntry[] {
   const entries = [...new Set(ids)].filter((id) => !own.some((e) => e.id === id)).map((id) => ({ id, reason: 'ignored with --ignore' }));
-  entries.forEach((entry, i) => checkIgnore('--ignore', entry, i));
+  for (const [i, entry] of entries.entries()) checkIgnore('--ignore', entry, i);
   return entries;
 }
 
@@ -95,11 +93,12 @@ async function runAll(run: Run): Promise<void> {
     if (host) await foreignHostProbe(run, w.method, w.path, w);
   }
   // A read is attacked only once a legitimate GET with credentials answers 2xx: a refusal would otherwise pass every row.
-  if (origin || host) for (const r of opts.reads) {
-    if (!(await legitRead(run, r))) continue;
-    if (origin) await foreignOriginProbes(run, 'GET', r);
-    if (host) await foreignHostProbe(run, 'GET', r);
-  }
+  if (origin || host)
+    for (const r of opts.reads) {
+      if (!(await legitRead(run, r))) continue;
+      if (origin) await foreignOriginProbes(run, 'GET', r);
+      if (host) await foreignHostProbe(run, 'GET', r);
+    }
   if (opts.faultSqlite || opts.faultCmd) await faultProbe(run, ready[0]);
   if (opts.openapi) openapiProbe(run, opts.openapi);
 
@@ -108,14 +107,22 @@ async function runAll(run: Run): Promise<void> {
     const missing = client.missesByRoute(run.itemTemplate);
     for (const [route, { headers, statuses }] of [...missing].sort(([x], [y]) => x.localeCompare(y))) {
       const spec = { group: 'headers', probe: 'common-headers', target: route, name: `${route}: ${wanted}` };
-      run.fail('headers-missing', spec, [...statuses].join(','), wanted, `answered ${[...statuses].join(', ')} without ${[...headers].join(', ')}`);
+      run.fail(
+        'headers-missing',
+        spec,
+        [...statuses].join(','),
+        wanted,
+        `answered ${[...statuses].join(', ')} without ${[...headers].join(', ')}`,
+      );
     }
     if (!missing.size) run.pass({ group: 'headers', probe: 'common-headers', target: 'responses', name: wanted }, 'all', wanted);
   }
 }
 
 // What a command line turns into: the help request, or everything a run needs.
-type Context = { help: true } | { help: false; parsed: ParsedArgs & { help: false }; config: Config; opts: Options; client: Client; run: Run };
+type Context =
+  | { help: true }
+  | { help: false; parsed: ParsedArgs & { help: false }; config: Config; opts: Options; client: Client; run: Run };
 
 function prepare(argv: string[], { cwd, env }: { cwd: string; env: NodeJS.ProcessEnv }): Context {
   const parsed = parseArgs(argv, { cwd, env });
@@ -135,34 +142,50 @@ async function execute({ parsed, config, opts, run }: Context & { help: false })
 
 // The programmatic entry: takes the CLI arguments, returns the report (with its `exitCode`) instead of printing it.
 // Usage problems reject with a UsageError; the help and the persistence steps belong to the command line.
-export async function attack(argv: string[], { cwd = process.cwd(), env = process.env }: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<Report & { exitCode: number }> {
+export async function attack(
+  argv: string[],
+  { cwd = process.cwd(), env = process.env }: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+): Promise<Report & { exitCode: number }> {
   const ctx = prepare(argv, { cwd, env });
   if (ctx.help) throw new UsageError('--help belongs to the command line.');
-  if (ctx.opts.persistSave || ctx.opts.persistVerify) throw new UsageError('--persist-save and --persist-verify belong to the command line.');
+  if (ctx.opts.persistSave || ctx.opts.persistVerify)
+    throw new UsageError('--persist-save and --persist-verify belong to the command line.');
   const report = await execute(ctx);
   return { ...report, exitCode: exitCode(report.summary) };
 }
 
 // Returns the exit code; output goes through `io` so tests can capture it.
-export async function main(argv: string[], io: { stdout?: (s: string) => unknown; stderr?: (s: string) => unknown; env?: NodeJS.ProcessEnv; cwd?: string } = {}): Promise<number> {
+export async function main(
+  argv: string[],
+  io: { stdout?: (s: string) => unknown; stderr?: (s: string) => unknown; env?: NodeJS.ProcessEnv; cwd?: string } = {},
+): Promise<number> {
   const out = io.stdout ?? ((s) => process.stdout.write(s));
   const err = io.stderr ?? ((s) => process.stderr.write(s));
   const env = io.env ?? process.env;
   const cwd = io.cwd ?? process.cwd();
   try {
     const ctx = prepare(argv, { cwd, env });
-    if (ctx.help) { out(`${HELP}
-`); return EXIT.OK; }
+    if (ctx.help) {
+      out(`${HELP}
+`);
+      return EXIT.OK;
+    }
     const { parsed, config, opts, client, run } = ctx;
 
     if (opts.persistSave || opts.persistVerify) {
       checkPersistPath((opts.persistSave ?? opts.persistVerify) as string, config, cwd);
       run.itemPath = opts.itemPath;
       if (!(await client.alive())) throw new UsageError(`The app does not answer at ${parsed.base.origin}.`);
-      const result = opts.persistSave ? await persistSave(run, opts.persistSave as string) : await persistVerify(run, opts.persistVerify as string);
-      out(opts.format === 'json' ? `${JSON.stringify({ schemaVersion: 1, ok: result.ok, ...result.data }, null, 2)}
-` : `${result.message}
-`);
+      const result = opts.persistSave
+        ? await persistSave(run, opts.persistSave as string)
+        : await persistVerify(run, opts.persistVerify as string);
+      out(
+        opts.format === 'json'
+          ? `${JSON.stringify({ schemaVersion: 1, ok: result.ok, ...result.data }, null, 2)}
+`
+          : `${result.message}
+`,
+      );
       return result.ok ? EXIT.OK : EXIT.FINDINGS;
     }
 
@@ -171,9 +194,11 @@ export async function main(argv: string[], io: { stdout?: (s: string) => unknown
 `);
     return exitCode(report.summary);
   } catch (e) {
-    if (e instanceof UsageError) err(`http-attack: ${e.message}
+    if (e instanceof UsageError)
+      err(`http-attack: ${e.message}
 `);
-    else err(`http-attack crashed: ${(e as Error | undefined)?.stack ?? e}
+    else
+      err(`http-attack crashed: ${(e as Error | undefined)?.stack ?? e}
 `);
     return EXIT.ERROR;
   }

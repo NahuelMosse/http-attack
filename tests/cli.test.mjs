@@ -1,37 +1,61 @@
 // The command line contract: exit codes, argument validation, safety, the entry guard through a link, persistence.
-import test from 'node:test';
+
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { parseBase, toPath, unmangle } from '../skills/http-attack/scripts/lib/args.mjs';
+import { createClient } from '../skills/http-attack/scripts/lib/http.mjs';
+import { checkPersistPath } from '../skills/http-attack/scripts/lib/probes/persist.mjs';
+import { exitCode, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
 import { ALICE, CLI, ITEM, ROOT, runCli, tempDir, writeTemp } from './helpers/cli.mjs';
 import { startQuirkServer } from './helpers/quirk-server.mjs';
-import { parseBase, toPath, unmangle } from '../skills/http-attack/scripts/lib/args.mjs';
-import { exitCode, summarize } from '../skills/http-attack/scripts/lib/report.mjs';
-import { checkPersistPath } from '../skills/http-attack/scripts/lib/probes/persist.mjs';
-import { createClient } from '../skills/http-attack/scripts/lib/http.mjs';
 
 const URL_ = 'http://127.0.0.1:9';
 
 test('--help prints every option and exits 0', async () => {
   const r = await runCli(['--help']);
   assert.equal(r.code, 0);
-  for (const flag of ['--write', '--fault-sqlite', '--config', '--auth-header-name', '--vary', '--content-type', '--race-count', '--ignore']) assert.match(r.stdout, new RegExp(flag));
+  for (const flag of [
+    '--write',
+    '--fault-sqlite',
+    '--config',
+    '--auth-header-name',
+    '--vary',
+    '--content-type',
+    '--race-count',
+    '--ignore',
+  ])
+    assert.match(r.stdout, new RegExp(flag));
   assert.doesNotMatch(r.stdout, /allow[-_]remote/i);
   assert.doesNotMatch(r.stdout, /--fault-cmd|--fault-restore/, 'shell commands are not accepted on the command line');
 });
 
 test('invalid invocations exit 2 with a message', async () => {
   const cases = [
-    [[], /base URL/], [['http://['], /not a valid URL/], [['http://localhost:99999'], /not a valid URL/], [['ftp://localhost'], /base URL/],
-    [[URL_, '--nope'], /Unknown option --nope/], [[URL_, '--allow-remote'], /Unknown option/], [[URL_, '--body-limit', 'abc'], /whole number/],
-    [[URL_, '--body-limit'], /needs a value/], [[URL_, '--race-count', '1'], /between 2 and 64/], [[URL_, '--format', 'xml'], /text or json/],
-    [[URL_, '--write', 'POST'], /wants/], [[URL_, '--header', 'nocolon'], /Name: value/], [[URL_, '--fault-cmd', 'x'], /Unknown option --fault-cmd/], [[URL_, '--fault-restore', 'x'], /Unknown option --fault-restore/],
-    [[URL_, '--read', '/items?q=a b'], /not a valid request path/], [[URL_, '--search', '/ñ q'], /not a valid request path/],
-    [['http://192.168.1.10:3000'], /not loopback/], [['http://localhost.attacker.com'], /not loopback/], [['http://127.0.0.1.nip.io'], /not loopback/],
+    [[], /base URL/],
+    [['http://['], /not a valid URL/],
+    [['http://localhost:99999'], /not a valid URL/],
+    [['ftp://localhost'], /base URL/],
+    [[URL_, '--nope'], /Unknown option --nope/],
+    [[URL_, '--allow-remote'], /Unknown option/],
+    [[URL_, '--body-limit', 'abc'], /whole number/],
+    [[URL_, '--body-limit'], /needs a value/],
+    [[URL_, '--race-count', '1'], /between 2 and 64/],
+    [[URL_, '--format', 'xml'], /text or json/],
+    [[URL_, '--write', 'POST'], /wants/],
+    [[URL_, '--header', 'nocolon'], /Name: value/],
+    [[URL_, '--fault-cmd', 'x'], /Unknown option --fault-cmd/],
+    [[URL_, '--fault-restore', 'x'], /Unknown option --fault-restore/],
+    [[URL_, '--read', '/items?q=a b'], /not a valid request path/],
+    [[URL_, '--search', '/ñ q'], /not a valid request path/],
+    [['http://192.168.1.10:3000'], /not loopback/],
+    [['http://localhost.attacker.com'], /not loopback/],
+    [['http://127.0.0.1.nip.io'], /not loopback/],
     [[URL_, '--config', join(tempDir(), 'missing.json')], /cannot read the config/],
   ];
   for (const [args, message] of cases) {
@@ -98,7 +122,11 @@ test('a malformed config exits 2: unknown key, ignore without a reason, unknown 
   assert.equal(fromFile.code, 2);
   assert.match(fromFile.stderr, /not valid JSON, at (an unknown )?position/);
   assert.doesNotMatch(fromFile.stderr, /hunter2/, 'a body file is never echoed');
-  const viaConfig = await runCli([URL_, '--config', writeTemp(dir, 'cfg2.json', JSON.stringify({ writes: [{ path: '/items', body: `@${secret}` }] }))]);
+  const viaConfig = await runCli([
+    URL_,
+    '--config',
+    writeTemp(dir, 'cfg2.json', JSON.stringify({ writes: [{ path: '/items', body: `@${secret}` }] })),
+  ]);
   assert.equal(viaConfig.code, 2);
   assert.doesNotMatch(viaConfig.stderr, /hunter2/);
 });
@@ -130,7 +158,12 @@ test('the entry guard runs through a symlink or a junction', async () => {
   assert.equal(viaDir.code, 0);
   assert.match(viaDir.stdout, /usage: node http-attack\.mjs/);
   let fileLink = null;
-  try { symlinkSync(CLI, join(dir, 'attack.mjs')); fileLink = join(dir, 'attack.mjs'); } catch { /* file symlinks need privileges on Windows */ }
+  try {
+    symlinkSync(CLI, join(dir, 'attack.mjs'));
+    fileLink = join(dir, 'attack.mjs');
+  } catch {
+    /* file symlinks need privileges on Windows */
+  }
   if (fileLink) {
     const viaFile = await runCli(['--help'], { entry: fileLink });
     assert.match(viaFile.stdout, /usage: node http-attack\.mjs/);
@@ -140,18 +173,26 @@ test('the entry guard runs through a symlink or a junction', async () => {
 });
 
 test('a connection cut after the headers settles instead of hanging', async () => {
-  const server = createServer((req, res) => {
+  const server = createServer((_req, res) => {
     res.writeHead(200, { 'content-length': 100 });
     res.write('abc');
     setTimeout(() => res.socket.destroy(), 20);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   try {
-    const client = createClient(new URL(`http://127.0.0.1:${server.address().port}`), { headers: {}, otherHeaders: {}, authHeaderNames: [], common: [] });
+    const client = createClient(new URL(`http://127.0.0.1:${server.address().port}`), {
+      headers: {},
+      otherHeaders: {},
+      authHeaderNames: [],
+      common: [],
+    });
     const res = await client.send('GET', '/');
     assert.equal(res.truncated, true);
     assert.equal(res.s, 200);
-  } finally { server.closeAllConnections(); server.close(); }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test('persistence: save, verify, a missing file and volatile fields', async () => {
@@ -177,11 +218,19 @@ test('persistence: save, verify, a missing file and volatile fields', async () =
     assert.equal(lost.json().ok, false);
     assert.match((await runCli([s.url, ...ALICE, '--persist-verify', file])).stdout, /FAIL critical/);
     writeFileSync(file, JSON.stringify({ ...state, body: JSON.stringify({ ...JSON.parse(state.body), stamp: 1 }) }));
-    const ignoring = await runCli([s.url, ...ALICE, '--persist-verify', file, '--config', writeTemp(dir, 'c.json', '{"persistIgnore":["stamp"]}')]);
+    const ignoring = await runCli([
+      s.url,
+      ...ALICE,
+      '--persist-verify',
+      file,
+      '--config',
+      writeTemp(dir, 'c.json', '{"persistIgnore":["stamp"]}'),
+    ]);
     assert.equal(ignoring.code, 0, 'a field named in persistIgnore is not compared');
-  } finally { await s.close(); }
+  } finally {
+    await s.close();
+  }
 });
-
 
 test('--persist-save never overwrites a file that is not a state file, and replaces its own', async () => {
   const s = await startQuirkServer();
@@ -195,10 +244,19 @@ test('--persist-save never overwrites a file that is not a state file, and repla
     assert.ok(!s.requests.some((q) => q.method === 'POST'), 'nothing was created before the refusal');
     const state = join(dir, 'state.json');
     assert.equal((await runCli([s.url, ...ALICE, '--write', ITEM, '--persist-save', state])).code, 0);
-    const again = await runCli([s.url, ...ALICE, '--write', 'POST /items {"name":"Bea","email":"bea@example.com"}', '--persist-save', state]);
+    const again = await runCli([
+      s.url,
+      ...ALICE,
+      '--write',
+      'POST /items {"name":"Bea","email":"bea@example.com"}',
+      '--persist-save',
+      state,
+    ]);
     assert.equal(again.code, 0, again.stderr);
     assert.match(readFileSync(state, 'utf8'), /Bea/);
-  } finally { await s.close(); }
+  } finally {
+    await s.close();
+  }
 });
 
 test('persist mode with the app down is a usage error, not a crash', async () => {
@@ -206,7 +264,10 @@ test('persist mode with the app down is a usage error, not a crash', async () =>
   const url = s.url;
   await s.close();
   const dir = tempDir();
-  for (const args of [['--write', ITEM, '--persist-save', join(dir, 'state.json')], ['--persist-verify', writeTemp(dir, 'v.json', '{"item":"/items/1","status":200,"body":"{}"}')]]) {
+  for (const args of [
+    ['--write', ITEM, '--persist-save', join(dir, 'state.json')],
+    ['--persist-verify', writeTemp(dir, 'v.json', '{"item":"/items/1","status":200,"body":"{}"}')],
+  ]) {
     const r = await runCli([url, ...ALICE, ...args]);
     assert.equal(r.code, 2);
     assert.match(r.stderr, /does not answer/);
@@ -237,7 +298,9 @@ test('an entry point whose path cannot be resolved still runs and never exits 0 
   const r = await new Promise((resolve) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(href)})`]);
     let stderr = '';
-    child.stderr.on('data', (d) => { stderr += d; });
+    child.stderr.on('data', (d) => {
+      stderr += d;
+    });
     child.on('close', (code) => resolve({ code, stderr }));
   });
   assert.equal(r.code, 2);

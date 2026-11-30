@@ -1,9 +1,8 @@
-import { granted, is2xx } from '../http.mjs';
 import { wire } from '../body.mjs';
 import type { Client } from '../http.mjs';
+import { granted, is2xx, is3xx } from '../http.mjs';
 import type { Run } from '../run.mjs';
 import type { Res, Spec, WriteRequest } from '../types.mjs';
-import { is3xx } from '../http.mjs';
 
 const ATTACKER_ORIGIN = 'https://attacker.example';
 const FOREIGN_HOST = 'attacker.example';
@@ -12,7 +11,11 @@ const validating = (s: number | null, origin: boolean): boolean => s === 409 || 
 
 const ORIGIN_CASES = (client: Client): [string, string, Record<string, string>][] => [
   ['another-site', 'from another site', { origin: ATTACKER_ORIGIN, 'sec-fetch-site': 'cross-site' }],
-  ['another-port', 'from another port of the same host', { origin: `http://${client.base.hostname}:${client.port + 1}`, 'sec-fetch-site': 'same-site' }],
+  [
+    'another-port',
+    'from another port of the same host',
+    { origin: `http://${client.base.hostname}:${client.port + 1}`, 'sec-fetch-site': 'same-site' },
+  ],
   ['no-sec-fetch', 'with a foreign Origin and no Sec-Fetch', { origin: ATTACKER_ORIGIN }],
   ['null', 'with Origin null', { origin: 'null' }],
 ];
@@ -39,7 +42,14 @@ export async function foreignOriginProbes(run: Run, method: string, path: string
     if (r.s === null || r.truncated) r = await attempt();
     if (await run.transportFault(r, spec, expected)) continue;
     if (validating(r.s, true)) run.notRun(spec, `answered ${r.s}: the body was refused before the origin was looked at`);
-    else if (granted(r)) run.fail('foreign-origin-accepted', spec, r.s, expected, is3xx(r.s) ? `redirected to ${r.headers.location ?? '(no Location)'}` : `answered ${r.s}`);
+    else if (granted(r))
+      run.fail(
+        'foreign-origin-accepted',
+        spec,
+        r.s,
+        expected,
+        is3xx(r.s) ? `redirected to ${r.headers.location ?? '(no Location)'}` : `answered ${r.s}`,
+      );
     else run.pass(spec, r.s, expected);
   }
 }
@@ -51,11 +61,23 @@ export async function foreignHostProbe(run: Run, method: string, path: string, w
   const target = `${method} ${path.split('?')[0]}`;
   const spec = { group: 'host', probe: 'foreign-host', target, name: `${method} ${path} with a foreign Host` };
   const expected = '4xx (421): the Host is not this app';
-  const headers = { host: FOREIGN_HOST, origin: client.base.origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+  const headers = {
+    host: FOREIGN_HOST,
+    origin: client.base.origin,
+    'sec-fetch-site': 'same-origin',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-dest': 'document',
+  };
   const r = await client.send(method, path, { ...payloadOf(run, w), headers });
   if (await run.transportFault(r, spec, expected)) return;
-  if (validating(r.s, false)) { run.notRun(spec, `answered ${r.s}: the body was refused before the Host was looked at`); return; }
-  if (!granted(r)) { run.pass(spec, r.s, expected); return; }
+  if (validating(r.s, false)) {
+    run.notRun(spec, `answered ${r.s}: the body was refused before the Host was looked at`);
+    return;
+  }
+  if (!granted(r)) {
+    run.pass(spec, r.s, expected);
+    return;
+  }
   const evidence = `answered ${r.s} to Host: ${FOREIGN_HOST}`;
   if (run.opts.strictHost) run.fail('foreign-host-accepted', spec, r.s, expected, evidence);
   else run.info(spec, r.s, expected, `${evidence}; a finding only with --strict-host`);
@@ -67,7 +89,10 @@ export async function legitRead(run: Run, path: string): Promise<boolean> {
   const spec = { group: 'origin', probe: 'legit-read', target, name: `${target} legitimate request` };
   const res = await run.client.send('GET', path);
   if (await run.transportFault(res, spec, '2xx')) return false;
-  if (is2xx(res.s)) { run.pass(spec, res.s, '2xx'); return true; }
+  if (is2xx(res.s)) {
+    run.pass(spec, res.s, '2xx');
+    return true;
+  }
   run.notRun(spec, `the legitimate read answered ${res.s}: its origin and host rows would prove nothing`);
   return false;
 }
@@ -85,11 +110,24 @@ export function ambientProbe(run: Run, responses: { method: string; path: string
   }
   let found = false;
   for (const { method, path, res } of responses) {
-    const set = ['set-cookie', 'www-authenticate'].filter((h) => res.headers?.[h] !== undefined && (h !== 'www-authenticate' || AMBIENT_AUTH.test(res.headers[h])));
+    const set = ['set-cookie', 'www-authenticate'].filter(
+      (h) => res.headers?.[h] !== undefined && (h !== 'www-authenticate' || AMBIENT_AUTH.test(res.headers[h])),
+    );
     if (!set.length) continue;
     found = true;
     const target = `${method} ${path.split('?')[0]}`;
-    run.fail('ambient-credentials', spec(target, `${target} sets no ambient credential`), res.s, 'no Set-Cookie and no WWW-Authenticate', `the response carries ${set.join(' and ')}`);
+    run.fail(
+      'ambient-credentials',
+      spec(target, `${target} sets no ambient credential`),
+      res.s,
+      'no Set-Cookie and no WWW-Authenticate',
+      `the response carries ${set.join(' and ')}`,
+    );
   }
-  if (!found) run.pass(spec('responses', 'no legitimate response sets Set-Cookie or asks WWW-Authenticate'), 'all', 'no Set-Cookie and no WWW-Authenticate');
+  if (!found)
+    run.pass(
+      spec('responses', 'no legitimate response sets Set-Cookie or asks WWW-Authenticate'),
+      'all',
+      'no Set-Cookie and no WWW-Authenticate',
+    );
 }

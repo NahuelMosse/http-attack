@@ -11,7 +11,9 @@ export const isLoginLocation = (location) => {
     if (!location)
         return false;
     try {
-        return new URL(location, 'http://local').pathname.split('/').some((segment) => LOGIN_SEGMENTS.has(decodeURIComponent(segment).toLowerCase().replace(/\.[a-z]+$/, '')));
+        return new URL(location, 'http://local').pathname.split('/').some((segment) => LOGIN_SEGMENTS.has(decodeURIComponent(segment)
+            .toLowerCase()
+            .replace(/\.[a-z]+$/, '')));
     }
     catch {
         return false;
@@ -41,21 +43,30 @@ export function createClient(base, opts) {
             return;
         const key = `${method} ${path.split('?')[0]}`;
         const entry = misses.get(key) ?? { method, path: path.split('?')[0], headers: new Set(), statuses: new Set() };
-        missing.forEach((h) => entry.headers.add(h));
+        for (const h of missing)
+            entry.headers.add(h);
         entry.statuses.add(status ?? null);
         misses.set(key, entry);
     };
     // The misses grouped by route, so one defect is one id however many ids the paths carried: a path that fits the item
     // template is that template, else numeric, UUID and long hex segments become {id}.
     const missesByRoute = (itemTemplate) => {
-        const fits = itemTemplate ? new RegExp(`^${itemTemplate.split('?')[0].split(/\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+')}$`) : null;
-        const routeOf = ({ method, path }) => (fits?.test(path) ? `${method} ${itemTemplate?.split('?')[0]}` : `${method} ${path.replace(ID_SEGMENT, '/{id}')}`);
+        const fits = itemTemplate
+            ? new RegExp(`^${itemTemplate
+                .split('?')[0]
+                .split(/\{[^}]*\}/)
+                .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+                .join('[^/]+')}$`)
+            : null;
+        const routeOf = ({ method, path }) => fits?.test(path) ? `${method} ${itemTemplate?.split('?')[0]}` : `${method} ${path.replace(ID_SEGMENT, '/{id}')}`;
         const routes = new Map();
         for (const entry of misses.values()) {
             const route = routeOf(entry);
             const group = routes.get(route) ?? { headers: new Set(), statuses: new Set() };
-            entry.headers.forEach((h) => group.headers.add(h));
-            entry.statuses.forEach((s) => group.statuses.add(s));
+            for (const h of entry.headers)
+                group.headers.add(h);
+            for (const s of entry.statuses)
+                group.statuses.add(s);
             routes.set(route, group);
         }
         return routes;
@@ -66,23 +77,41 @@ export function createClient(base, opts) {
     const sendOnce = (method, path, { body, type, headers = {}, auth = 'a', common = true } = {}) => new Promise((done) => {
         const data = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(body);
         const cookie = opts.headers.cookie === undefined ? {} : { cookie: opts.headers.cookie };
-        const creds = auth === 'b' ? { ...withoutCredentials(opts.headers), ...opts.otherHeaders }
-            : auth === 'none' ? withoutCredentials(opts.headers)
-                : auth === 'cookie' ? { ...withoutCredentials(opts.headers), ...cookie } : opts.headers;
-        const all = { ...creds, ...(data ? { 'content-length': data.length, ...(type ? { 'content-type': type } : {}) } : {}), ...headers };
+        const creds = auth === 'b'
+            ? { ...withoutCredentials(opts.headers), ...opts.otherHeaders }
+            : auth === 'none'
+                ? withoutCredentials(opts.headers)
+                : auth === 'cookie'
+                    ? { ...withoutCredentials(opts.headers), ...cookie }
+                    : opts.headers;
+        const all = {
+            ...creds,
+            ...(data ? { 'content-length': data.length, ...(type ? { 'content-type': type } : {}) } : {}),
+            ...headers,
+        };
         let settled = false;
-        const settle = (v) => { if (!settled) {
-            settled = true;
-            done(v);
-        } };
+        const settle = (v) => {
+            if (!settled) {
+                settled = true;
+                done(v);
+            }
+        };
         let answered = false;
-        const req = request({ hostname: host, port, path, method, agent: false,
-            headers: Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) }, (res) => {
+        const req = request({
+            hostname: host,
+            port,
+            path,
+            method,
+            agent: false,
+            headers: Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)),
+        }, (res) => {
             answered = true;
             let text = '';
             res.setEncoding('utf8');
-            res.on('data', (d) => { if (text.length < BODY_CAP)
-                text += d; });
+            res.on('data', (d) => {
+                if (text.length < BODY_CAP)
+                    text += d;
+            });
             const result = (extra) => ({ s: res.statusCode ?? null, headers: res.headers, text, ...extra });
             res.on('end', () => {
                 if (common)
@@ -97,7 +126,9 @@ export function createClient(base, opts) {
         // Once the status line is in, a write error (EPIPE, ECONNRESET) is the server closing after answering early,
         // as Node does for a request with "Connection: close": the response events decide the outcome.
         let written = false;
-        req.on('finish', () => { written = true; });
+        req.on('finish', () => {
+            written = true;
+        });
         req.on('error', (e) => answered || settle({ s: null, err: e.code ?? e.message, headers: {}, text: '', written }));
         req.end(data ?? undefined);
     });
@@ -118,8 +149,15 @@ export function createClient(base, opts) {
         const piece = Buffer.alloc(pieceSize, 97);
         const t0 = Date.now();
         let sent = 0, over = false, timer;
-        const finish = (v) => { if (over)
-            return; over = true; clearInterval(pump); clearTimeout(timer); req.destroy(); done({ ...v, sent, ms: Date.now() - t0 }); };
+        const finish = (v) => {
+            if (over)
+                return;
+            over = true;
+            clearInterval(pump);
+            clearTimeout(timer);
+            req.destroy();
+            done({ ...v, sent, ms: Date.now() - t0 });
+        };
         const pump = setInterval(() => {
             if (sent >= total) {
                 clearInterval(pump);
@@ -131,7 +169,11 @@ export function createClient(base, opts) {
             req.write(sent === 0 && prefix ? Buffer.concat([Buffer.from(prefix), piece]) : piece);
             sent += piece.length;
         }, STREAM_TICK_MS);
-        req.on('response', (res) => { res.resume(); noteHeaders(method, path, res.statusCode, res.headers); finish({ kind: 'status', s: res.statusCode, headers: res.headers }); });
+        req.on('response', (res) => {
+            res.resume();
+            noteHeaders(method, path, res.statusCode, res.headers);
+            finish({ kind: 'status', s: res.statusCode, headers: res.headers });
+        });
         req.on('error', (e) => finish({ kind: 'closed', code: e.code ?? e.message }));
         req.on('close', () => finish({ kind: 'closed', code: 'closed' }));
     });
@@ -142,19 +184,44 @@ export function createClient(base, opts) {
         const parse = (t) => {
             const lines = t.split('\r\n');
             const s = Number(lines[0].match(/^HTTP\/\d(?:\.\d)? (\d{3})/)?.[1]);
-            const headers = Object.fromEntries(lines.slice(1).filter((l) => l.includes(':'))
+            const headers = Object.fromEntries(lines
+                .slice(1)
+                .filter((l) => l.includes(':'))
                 .map((l) => [l.slice(0, l.indexOf(':')).trim().toLowerCase(), l.slice(l.indexOf(':') + 1).trim()]));
             return Number.isInteger(s) ? { kind: 'status', s, headers } : { kind: 'garbled', text: lines[0].slice(0, 40) };
         };
-        const finish = (v) => { if (over)
-            return; over = true; clearTimeout(timer); socket.destroy(); done(v); };
+        const finish = (v) => {
+            if (over)
+                return;
+            over = true;
+            clearTimeout(timer);
+            socket.destroy();
+            done(v);
+        };
         const timer = setTimeout(() => finish({ kind: 'silent' }), RAW_TIMEOUT_MS);
         socket.on('connect', () => socket.write(payload));
-        socket.on('data', (d) => { data = Buffer.concat([data, d]); const i = data.indexOf('\r\n\r\n'); if (i >= 0)
-            finish(parse(data.subarray(0, i).toString('latin1'))); });
+        socket.on('data', (d) => {
+            data = Buffer.concat([data, d]);
+            const i = data.indexOf('\r\n\r\n');
+            if (i >= 0)
+                finish(parse(data.subarray(0, i).toString('latin1')));
+        });
         socket.on('error', (e) => finish(data.length ? parse(data.toString('latin1')) : { kind: 'closed', code: e.code }));
         socket.on('close', () => finish(data.length ? parse(data.toString('latin1')) : { kind: 'closed' }));
     });
-    return { base, host, port, send, alive, stream, raw, misses, missesByRoute, seen, withoutCredentials, noteHeaders,
-        hasCredentials: () => Object.keys(opts.headers).some((k) => credentialNames.includes(k)) };
+    return {
+        base,
+        host,
+        port,
+        send,
+        alive,
+        stream,
+        raw,
+        misses,
+        missesByRoute,
+        seen,
+        withoutCredentials,
+        noteHeaders,
+        hasCredentials: () => Object.keys(opts.headers).some((k) => credentialNames.includes(k)),
+    };
 }

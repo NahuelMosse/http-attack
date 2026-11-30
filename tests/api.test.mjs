@@ -1,9 +1,10 @@
 // The programmatic entry: `attack(argv)` returns the report instead of printing or exiting.
-import test from 'node:test';
+
 import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as entry from '../skills/http-attack/scripts/index.mjs';
 import { ALICE, ITEM } from './helpers/cli.mjs';
 import { startQuirkServer } from './helpers/quirk-server.mjs';
-import * as entry from '../skills/http-attack/scripts/index.mjs';
 
 test('attack() resolves to the report, with --ignore applied and the exit code', async () => {
   const s = await startQuirkServer({});
@@ -15,7 +16,9 @@ test('attack() resolves to the report, with --ignore applied and the exit code',
     assert.equal(report.rows.find((r) => r.id === 'not-run:idor:POST /items')?.verdict, 'suppressed');
     assert.match(entry.renderJson(report), /"schemaVersion": 1/);
     assert.match(entry.renderText(report), /pass/);
-  } finally { await s.close(); }
+  } finally {
+    await s.close();
+  }
 });
 
 test('attack() rejects usage problems and the command-line-only modes', async () => {

@@ -1,5 +1,5 @@
+import { caseVariant, isJsonBody, splitAtField, stringFields, wire, withField, withValueAt } from '../body.mjs';
 import { granted } from '../http.mjs';
-import { caseVariant, isJsonBody, splitAtField, stringFields, withField, withValueAt, wire } from '../body.mjs';
 const MIB = 1 << 20;
 const ACCEPTED = (s) => s !== null && s >= 200 && s < 400;
 // Malformed and hostile bodies on one write. Every skipped probe is a NOT RUN row.
@@ -54,7 +54,12 @@ export async function malformedInput(run, w) {
             run.notRun(spec('wrong-type', 'string field sent as another type'), 'the body has no string field to replace with another type');
         for (const path of fields) {
             const name = path.join('.');
-            for (const [label, tag, value] of [['a number', 'number', 1], ['null', 'null', null], ['an array', 'array', ['a']], ['an object', 'object', { a: 1 }]]) {
+            for (const [label, tag, value] of [
+                ['a number', 'number', 1],
+                ['null', 'null', null],
+                ['an array', 'array', ['a']],
+                ['an object', 'object', { a: 1 }],
+            ]) {
                 await mustRefuse(spec(`wrong-type-${tag}-${name}`, `"${name}" sent as ${label}`), await send(w.method, withValueAt(wire(w, st), path, value)), '400/422: wrong type, never coerced, never a 5xx');
             }
         }
@@ -90,7 +95,9 @@ export async function malformedInput(run, w) {
     }
     const bytesProbe = spec('limit-counts-bytes', 'body 1+ byte over the limit made of multibyte characters');
     const bigRow = run.rows.findLast((r) => r.probe === 'body-1mb' && r.target === target);
-    if (!json) { /* the JSON probes above already reported why */ }
+    if (!json) {
+        /* the JSON probes above already reported why */
+    }
     else if (!st.bodyLimit)
         run.skipped(bytesProbe, 'no body limit configured (--body-limit or bodyLimit)');
     else if (bigRow?.rule === 'no-body-limit')

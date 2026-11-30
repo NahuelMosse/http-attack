@@ -1,6 +1,5 @@
-import { granted, is2xx } from '../http.mjs';
 import { switchToJsonOn415, wire } from '../body.mjs';
-import { is3xx } from '../http.mjs';
+import { granted, is2xx, is3xx } from '../http.mjs';
 const snippet = (text) => text.replace(/\s+/g, ' ').slice(0, 120);
 // Where a created item can be read back: the Location, else --item-path with the id from the JSON body.
 export function itemUrlOf(res, { base, itemPath }) {
@@ -9,7 +8,9 @@ export function itemUrlOf(res, { base, itemPath }) {
             const u = new URL(res.headers.location, base);
             return u.pathname + u.search;
         }
-        catch { /* not a URL: fall through */ }
+        catch {
+            /* not a URL: fall through */
+        }
     }
     if (!itemPath)
         return null;
@@ -26,7 +27,7 @@ export function itemUrlOf(res, { base, itemPath }) {
 // The last path segment is the id, with or without a trailing slash: /items/37, /items/37/, /api/v1/items/37.
 const withIdSegment = (url) => url.split('?')[0].replace(/[^/]+(\/?)$/, '{id}$1');
 const lastSegment = (url) => url.split('?')[0].split('/').filter(Boolean).pop();
-export const itemLabel = (url, template) => (template && url.startsWith(template.split('{id}')[0]) ? template : withIdSegment(url));
+export const itemLabel = (url, template) => template && url.startsWith(template.split('{id}')[0]) ? template : withIdSegment(url);
 // The id-less template of an item route, learned from a created item's Location when --item-path was not given.
 export const inferTemplate = (url, res) => {
     const last = lastSegment(url);
@@ -34,7 +35,9 @@ export const inferTemplate = (url, res) => {
     try {
         id = JSON.parse(res.text)?.id;
     }
-    catch { /* no JSON body */ }
+    catch {
+        /* no JSON body */
+    }
     return last && (id === undefined || decodeURIComponent(last) === String(id)) ? withIdSegment(url) : null;
 };
 // The legitimate create every other probe of this write depends on. { ok, res, item }.
@@ -69,7 +72,14 @@ export async function legitWrite(run, w) {
 export function notRunDependents(run, w, why) {
     const target = `${w.method} ${w.path}`;
     const { csrf, originCheck, noAmbient } = run.opts;
-    const groups = [['input', 'input-probes'], ['resources', 'resource-probes'], ['auth', 'access-probes'], ['csrf', 'csrf-probes'], ['host', 'host-probes'], ['origin', 'origin-probes']];
+    const groups = [
+        ['input', 'input-probes'],
+        ['resources', 'resource-probes'],
+        ['auth', 'access-probes'],
+        ['csrf', 'csrf-probes'],
+        ['host', 'host-probes'],
+        ['origin', 'origin-probes'],
+    ];
     for (const [group, probe] of groups) {
         if (group === 'csrf' && !csrf)
             continue;
@@ -163,7 +173,12 @@ export async function readsWithoutCredentials(run) {
     if (!client.hasCredentials())
         return;
     for (const r of opts.reads) {
-        const spec = { group: 'auth', probe: 'read-without-credentials', target: `GET ${r.split('?')[0]}`, name: `GET ${r} without credentials` };
+        const spec = {
+            group: 'auth',
+            probe: 'read-without-credentials',
+            target: `GET ${r.split('?')[0]}`,
+            name: `GET ${r} without credentials`,
+        };
         if (run.settings('GET', r).public)
             run.skipped(spec, 'the route is configured public');
         else
@@ -180,7 +195,11 @@ export async function csrfProbes(run, w) {
     }
     const origins = [
         ['another-site', 'from another site', { origin: 'https://attacker.example', 'sec-fetch-site': 'cross-site' }],
-        ['another-port', 'from another port of the same host', { origin: `http://${client.base.hostname}:${client.port + 1}`, 'sec-fetch-site': 'same-site' }],
+        [
+            'another-port',
+            'from another port of the same host',
+            { origin: `http://${client.base.hostname}:${client.port + 1}`, 'sec-fetch-site': 'same-site' },
+        ],
         ['null-origin', 'with Origin: null', { origin: 'null' }],
     ];
     for (const [tag, label, headers] of origins) {

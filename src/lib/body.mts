@@ -16,7 +16,8 @@ const isFree = (v: unknown): boolean => typeof v === 'string' && !FORMATTED.test
 export type Path = (string | number)[];
 type Container = Record<string | number, unknown>;
 
-export const isJsonBody = (w: Pick<WriteRequest, 'body' | 'contentType'>): boolean => /^\s*[{[]/.test(w.body) || /json/i.test(w.contentType ?? '');
+export const isJsonBody = (w: Pick<WriteRequest, 'body' | 'contentType'>): boolean =>
+  /^\s*[{[]/.test(w.body) || /json/i.test(w.contentType ?? '');
 
 // A form body (a=1&b=2) as the same fields in a JSON object, every value a string.
 export const formToJson = (body: string): string => JSON.stringify(Object.fromEntries(new URLSearchParams(body)));
@@ -33,7 +34,8 @@ const unescapePointer = (s: string) => s.replace(/~1/g, '/').replace(/~0/g, '~')
 // "/item/email" or "item.email" or "email" => ['item','email']
 export const pointerPath = (p: string): string[] => (p.startsWith('/') ? p.slice(1).split('/').map(unescapePointer) : p.split('.'));
 
-const getAt = (root: unknown, path: Path): unknown => path.reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Container)[k] : undefined), root);
+const getAt = (root: unknown, path: Path): unknown =>
+  path.reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Container)[k] : undefined), root);
 const setAt = (root: unknown, path: Path, value: unknown): void => {
   const parent = getAt(root, path.slice(0, -1)) as Container;
   parent[path.at(-1) as string | number] = value;
@@ -42,7 +44,8 @@ const setAt = (root: unknown, path: Path, value: unknown): void => {
 // Every string leaf of a JSON value, as a path.
 const stringLeaves = (value: unknown, path: Path = [], out: Path[] = []): Path[] => {
   if (typeof value === 'string') out.push(path);
-  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) stringLeaves(v, [...path, Array.isArray(value) ? Number(k) : k], out);
+  else if (value && typeof value === 'object')
+    for (const [k, v] of Object.entries(value)) stringLeaves(v, [...path, Array.isArray(value) ? Number(k) : k], out);
   return out;
 };
 
@@ -76,17 +79,29 @@ export function wire(w: WriteRequest, settings: Settings = {}, n: number = nextC
   const type = w.contentType ?? settings.contentType ?? (isJsonBody(w) ? JSON_TYPE : FORM);
   if (!isJsonBody(w)) {
     const entries = [...new URLSearchParams(w.body)];
-    const key = settings.vary ? entries.find(([k]) => k === settings.vary)?.[0] : (entries.find(([, v]) => isFree(v) && v.includes('@')) ?? entries.find(([, v]) => isFree(v)))?.[0];
+    const key = settings.vary
+      ? entries.find(([k]) => k === settings.vary)?.[0]
+      : (entries.find(([, v]) => isFree(v) && v.includes('@')) ?? entries.find(([, v]) => isFree(v)))?.[0];
     const out = entries.map(([k, v]) => [k, k === key ? tagged(v, tag) : v] as [string, string]);
     return { text: new URLSearchParams(out).toString(), type, form: true, path: key ? [key] : null, varied: key !== undefined };
   }
   let value: unknown;
-  try { value = JSON.parse(w.body); } catch { return { text: w.body, type, path: null, varied: false, error: 'the body is not valid JSON' }; }
+  try {
+    value = JSON.parse(w.body);
+  } catch {
+    return { text: w.body, type, path: null, varied: false, error: 'the body is not valid JSON' };
+  }
   const path = chooseVaryPath(value, settings.vary);
   if (path) setAt(value, path, tagged(getAt(value, path) as string, tag));
   const fieldPath = path ?? stringLeaves(value)[0] ?? null;
-  return { text: JSON.stringify(value), type, path: fieldPath, varied: path !== null, value,
-    error: settings.vary && !path ? `--vary "${settings.vary}" does not point at a string in the body` : undefined };
+  return {
+    text: JSON.stringify(value),
+    type,
+    path: fieldPath,
+    varied: path !== null,
+    value,
+    error: settings.vary && !path ? `--vary "${settings.vary}" does not point at a string in the body` : undefined,
+  };
 }
 
 // The same wire body with one string field replaced by `make(current)`. Returns null when the body has no string field.
@@ -125,4 +140,8 @@ export function splitAtField(p: Wire): string[] | null {
   return text === null ? null : text.split('MARKER');
 }
 
-export const caseVariant = (type: string): string => `${type.split(';')[0].trim().replace(/(^|[/+.-])([a-z])/g, (_m, sep: string, ch: string) => sep + ch.toUpperCase())}; charset=utf-8`;
+export const caseVariant = (type: string): string =>
+  `${type
+    .split(';')[0]
+    .trim()
+    .replace(/(^|[/+.-])([a-z])/g, (_m, sep: string, ch: string) => sep + ch.toUpperCase())}; charset=utf-8`;

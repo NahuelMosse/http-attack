@@ -24,6 +24,8 @@ jobs:
         run: npm ci
       - name: Type check
         run: npm run typecheck
+      - name: Lint and format
+        run: npm run lint
       - name: Unit tests
         run: npm run test:unit
       - name: End-to-end tests

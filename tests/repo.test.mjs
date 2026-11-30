@@ -1,9 +1,10 @@
 // Repository hygiene: tracked text files are clean, CI parses, test temp dirs are removed.
-import test from 'node:test';
+
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import test from 'node:test';
 import { ROOT, tempDir } from './helpers/cli.mjs';
 
 const tracked = () => execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean);
@@ -28,7 +29,10 @@ test('ci.yml declares its jobs and validates the plugin with a pinned claude-cod
 test('every test file runs in exactly one of test:unit and test:e2e', () => {
   const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const filesOf = (name) => scripts[name].match(/tests\/[\w-]+\.test\.mjs/g) ?? [];
-  const all = readdirSync(join(ROOT, 'tests')).filter((f) => f.endsWith('.test.mjs')).map((f) => `tests/${f}`).sort();
+  const all = readdirSync(join(ROOT, 'tests'))
+    .filter((f) => f.endsWith('.test.mjs'))
+    .map((f) => `tests/${f}`)
+    .sort();
   assert.deepEqual([...filesOf('test:unit'), ...filesOf('test:e2e')].sort(), all);
   assert.equal(scripts.test, 'npm run test:unit && npm run test:e2e');
 });
@@ -40,7 +44,8 @@ test('ci.yml runs both test scripts', () => {
 });
 
 test('a temp dir made by the test helpers is removed when the process exits', () => {
-  const script = "import { tempDir, writeTemp } from './tests/helpers/cli.mjs'; const d = tempDir(); writeTemp(d, 'x.txt', 'x'); console.log(d);";
+  const script =
+    "import { tempDir, writeTemp } from './tests/helpers/cli.mjs'; const d = tempDir(); writeTemp(d, 'x.txt', 'x'); console.log(d);";
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8' });
   const dir = r.stdout.trim();
   assert.ok(dir.includes('http-attack-test-'), r.stderr);
@@ -52,16 +57,28 @@ test('the skill directory carries the same LICENSE as the repository', () => {
   assert.equal(readFileSync(join(ROOT, 'skills', 'http-attack', 'LICENSE'), 'utf8'), readFileSync(join(ROOT, 'LICENSE'), 'utf8'));
 });
 
-const filesUnder = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(join(dir, e.name)) : [join(dir, e.name)]));
+const filesUnder = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(join(dir, e.name)) : [join(dir, e.name)]));
 const SCRIPTS = join(ROOT, 'skills', 'http-attack', 'scripts');
 
 // The skill and the npm package ship the compiled sources: a change to src/ without `npm run build` would publish stale code.
 test('the compiled scripts are what src/ compiles to', () => {
   const out = tempDir();
-  const tsc = spawnSync(process.execPath, [join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '--outDir', out], { cwd: ROOT, encoding: 'utf8' });
+  const tsc = spawnSync(process.execPath, [join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '--outDir', out], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
   assert.equal(tsc.status, 0, tsc.stdout + tsc.stderr);
-  const fresh = filesUnder(out).map((f) => relative(out, f)).sort();
-  assert.deepEqual(filesUnder(SCRIPTS).map((f) => relative(SCRIPTS, f)).sort(), fresh, 'run npm run build: the set of compiled files differs');
+  const fresh = filesUnder(out)
+    .map((f) => relative(out, f))
+    .sort();
+  assert.deepEqual(
+    filesUnder(SCRIPTS)
+      .map((f) => relative(SCRIPTS, f))
+      .sort(),
+    fresh,
+    'run npm run build: the set of compiled files differs',
+  );
   const stale = fresh.filter((f) => readFileSync(join(out, f), 'utf8') !== readFileSync(join(SCRIPTS, f), 'utf8'));
   assert.deepEqual(stale, [], 'run npm run build and commit the result');
 });

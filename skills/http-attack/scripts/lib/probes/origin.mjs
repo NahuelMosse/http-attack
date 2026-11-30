@@ -1,13 +1,16 @@
-import { granted, is2xx } from '../http.mjs';
 import { wire } from '../body.mjs';
-import { is3xx } from '../http.mjs';
+import { granted, is2xx, is3xx } from '../http.mjs';
 const ATTACKER_ORIGIN = 'https://attacker.example';
 const FOREIGN_HOST = 'attacker.example';
 // A 409 or a 422 (and a 400 on an origin row) is the app validating the body, not refusing the request: not a verdict.
 const validating = (s, origin) => s === 409 || s === 422 || (origin && s === 400);
 const ORIGIN_CASES = (client) => [
     ['another-site', 'from another site', { origin: ATTACKER_ORIGIN, 'sec-fetch-site': 'cross-site' }],
-    ['another-port', 'from another port of the same host', { origin: `http://${client.base.hostname}:${client.port + 1}`, 'sec-fetch-site': 'same-site' }],
+    [
+        'another-port',
+        'from another port of the same host',
+        { origin: `http://${client.base.hostname}:${client.port + 1}`, 'sec-fetch-site': 'same-site' },
+    ],
     ['no-sec-fetch', 'with a foreign Origin and no Sec-Fetch', { origin: ATTACKER_ORIGIN }],
     ['null', 'with Origin null', { origin: 'null' }],
 ];
@@ -49,7 +52,13 @@ export async function foreignHostProbe(run, method, path, w) {
     const target = `${method} ${path.split('?')[0]}`;
     const spec = { group: 'host', probe: 'foreign-host', target, name: `${method} ${path} with a foreign Host` };
     const expected = '4xx (421): the Host is not this app';
-    const headers = { host: FOREIGN_HOST, origin: client.base.origin, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+    const headers = {
+        host: FOREIGN_HOST,
+        origin: client.base.origin,
+        'sec-fetch-site': 'same-origin',
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+    };
     const r = await client.send(method, path, { ...payloadOf(run, w), headers });
     if (await run.transportFault(r, spec, expected))
         return;

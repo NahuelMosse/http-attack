@@ -1,27 +1,27 @@
 import { HELP, parseArgs } from './args.mjs';
+import { formToJson } from './body.mjs';
 import { applyIgnores, checkIgnore, loadConfig, unusedRoutes } from './config.mjs';
 import { UsageError } from './errors.mjs';
 import { createClient } from './http.mjs';
-import { EXIT } from './registry.mjs';
-import { exitCode, renderJson, renderText, summarize } from './report.mjs';
-import { Run } from './run.mjs';
-import { accessProbes, csrfProbes, inferTemplate, legitWrite, notRunDependents, readsWithoutCredentials } from './probes/auth.mjs';
 import { openapiProbe } from './openapi.mjs';
+import { accessProbes, csrfProbes, inferTemplate, legitWrite, notRunDependents, readsWithoutCredentials } from './probes/auth.mjs';
 import { faultProbe } from './probes/fault.mjs';
-import { ambientProbe, foreignHostProbe, foreignOriginProbes, legitRead } from './probes/origin.mjs';
-import { formToJson } from './body.mjs';
 import { malformedInput } from './probes/input.mjs';
+import { ambientProbe, foreignHostProbe, foreignOriginProbes, legitRead } from './probes/origin.mjs';
 import { parserProbes } from './probes/parser.mjs';
 import { pathProbes } from './probes/paths.mjs';
 import { checkPersistPath, persistSave, persistVerify } from './probes/persist.mjs';
 import { raceProbe } from './probes/race.mjs';
 import { resourceProbes } from './probes/resources.mjs';
 import { searchProbes } from './probes/search.mjs';
-const MAX_MISSING_LISTED = 10;
+import { EXIT } from './registry.mjs';
+import { exitCode, renderJson, renderText, summarize } from './report.mjs';
+import { Run } from './run.mjs';
 // `--ignore` ids get the same checks as the config file's entries; one already in the config keeps its own reason.
 function cliIgnores(ids, own) {
     const entries = [...new Set(ids)].filter((id) => !own.some((e) => e.id === id)).map((id) => ({ id, reason: 'ignored with --ignore' }));
-    entries.forEach((entry, i) => checkIgnore('--ignore', entry, i));
+    for (const [i, entry] of entries.entries())
+        checkIgnore('--ignore', entry, i);
     return entries;
 }
 // Command-line options and the config file, merged: the command line wins, lists are concatenated.
@@ -172,9 +172,13 @@ export async function main(argv, io = {}) {
             run.itemPath = opts.itemPath;
             if (!(await client.alive()))
                 throw new UsageError(`The app does not answer at ${parsed.base.origin}.`);
-            const result = opts.persistSave ? await persistSave(run, opts.persistSave) : await persistVerify(run, opts.persistVerify);
-            out(opts.format === 'json' ? `${JSON.stringify({ schemaVersion: 1, ok: result.ok, ...result.data }, null, 2)}
-` : `${result.message}
+            const result = opts.persistSave
+                ? await persistSave(run, opts.persistSave)
+                : await persistVerify(run, opts.persistVerify);
+            out(opts.format === 'json'
+                ? `${JSON.stringify({ schemaVersion: 1, ok: result.ok, ...result.data }, null, 2)}
+`
+                : `${result.message}
 `);
             return result.ok ? EXIT.OK : EXIT.FINDINGS;
         }
