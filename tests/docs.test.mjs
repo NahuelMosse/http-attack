@@ -1,28 +1,39 @@
 // The documentation matches the code: SKILL.md's severity table is the registry, and every rule the code emits is in it.
-import test from 'node:test';
+
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, SKILL } from './helpers/cli.mjs';
+import test from 'node:test';
 import { RULES } from '../skills/http-attack/scripts/lib/registry.mjs';
+import { ROOT, SKILL } from './helpers/cli.mjs';
 
 const skill = readFileSync(join(SKILL, 'SKILL.md'), 'utf8');
 const reference = (name) => readFileSync(join(SKILL, 'references', `${name}.md`), 'utf8');
 
-const sourceFiles = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? sourceFiles(join(dir, f)) : f.endsWith('.mjs') ? [join(dir, f)] : []));
+const sourceFiles = (dir) =>
+  readdirSync(dir).flatMap((f) =>
+    statSync(join(dir, f)).isDirectory() ? sourceFiles(join(dir, f)) : f.endsWith('.mjs') ? [join(dir, f)] : [],
+  );
 
-test("references/severity.md lists exactly the registry rules with their severities", () => {
-  const rows = [...reference('severity').matchAll(/^\| `([a-z-]+)` \| (critical|high|medium|low|-) \|/gm)].map((m) => [m[1], m[2] === '-' ? null : m[2]]);
+test('references/severity.md lists exactly the registry rules with their severities', () => {
+  const rows = [...reference('severity').matchAll(/^\| `([a-z-]+)` \| (critical|high|medium|low|-) \|/gm)].map((m) => [
+    m[1],
+    m[2] === '-' ? null : m[2],
+  ]);
   assert.deepEqual(Object.fromEntries(rows), Object.fromEntries(Object.entries(RULES).map(([k, v]) => [k, v.severity])));
   assert.equal(rows.length, Object.keys(RULES).length, 'no rule listed twice');
 });
 
 test('every rule the code emits is registered, and every registered rule is emitted', () => {
-  const code = sourceFiles(join(SKILL, 'scripts', 'lib')).filter((f) => !f.endsWith('registry.mjs')).map((f) => readFileSync(f, 'utf8')).join('\n');
+  const code = sourceFiles(join(SKILL, 'scripts', 'lib'))
+    .filter((f) => !f.endsWith('registry.mjs'))
+    .map((f) => readFileSync(f, 'utf8'))
+    .join('\n');
   const emitted = new Set([...code.matchAll(/\.fail\(\s*'([a-z-]+)'/g)].map((m) => m[1]));
   for (const rule of emitted) assert.ok(rule in RULES, `${rule} is emitted but not registered`);
   const viaOther = new Set(['not-run']); // rows made by notRun()
-  for (const rule of Object.keys(RULES)) assert.ok(emitted.has(rule) || viaOther.has(rule) || code.includes(`'${rule}'`), `${rule} is registered but never emitted`);
+  for (const rule of Object.keys(RULES))
+    assert.ok(emitted.has(rule) || viaOther.has(rule) || code.includes(`'${rule}'`), `${rule} is registered but never emitted`);
 });
 
 test('SKILL.md follows the plugin conventions', () => {
@@ -56,21 +67,44 @@ test('every option in --help is accepted by the parser and no flag is documented
 });
 
 test('SKILL.md links every reference with one line, and each link points to a file', () => {
-  const files = readdirSync(join(SKILL, 'references')).map((f) => f.replace(/\.md$/, '')).sort();
-  const linked = [...skill.split('\n## References')[1].split('\n## ')[0].matchAll(/^- `references\/([a-z-]+)\.md`: .+$/gm)].map((m) => m[1]).sort();
+  const files = readdirSync(join(SKILL, 'references'))
+    .map((f) => f.replace(/\.md$/, ''))
+    .sort();
+  const linked = [
+    ...skill
+      .split('\n## References')[1]
+      .split('\n## ')[0]
+      .matchAll(/^- `references\/([a-z-]+)\.md`: .+$/gm),
+  ]
+    .map((m) => m[1])
+    .sort();
   assert.deepEqual(linked, files);
-  for (const section of ['Severity', 'What the script probes', 'Config file']) assert.ok(!skill.includes(`\n## ${section}\n`), `${section} lives in references/`);
+  for (const section of ['Severity', 'What the script probes', 'Config file'])
+    assert.ok(!skill.includes(`\n## ${section}\n`), `${section} lives in references/`);
 });
 
 test("README's flags table has a row for every flag the parser accepts, with its value and default", async () => {
   const { FLAGS_WITH_VALUE, BOOLEAN_FLAGS, parseArgs } = await import('../skills/http-attack/scripts/lib/args.mjs');
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
-  const rows = [...readme.split('\n## Flags')[1].split('\n## ')[0].matchAll(/^\| `(--[a-z-]+)` \| (.+?) \| (.+?) \| .+ \|$/gm)].map((m) => ({ flag: m[1], value: m[2], fallback: m[3] }));
+  const rows = [
+    ...readme
+      .split('\n## Flags')[1]
+      .split('\n## ')[0]
+      .matchAll(/^\| `(--[a-z-]+)` \| (.+?) \| (.+?) \| .+ \|$/gm),
+  ].map((m) => ({ flag: m[1], value: m[2], fallback: m[3] }));
   assert.deepEqual(rows.map((r) => r.flag).sort(), [...FLAGS_WITH_VALUE, ...BOOLEAN_FLAGS].sort());
-  for (const r of rows) assert.equal(r.value === '-', BOOLEAN_FLAGS.has(r.flag), `${r.flag}: the value column is "-" exactly for flags without a value`);
+  for (const r of rows)
+    assert.equal(r.value === '-', BOOLEAN_FLAGS.has(r.flag), `${r.flag}: the value column is "-" exactly for flags without a value`);
   const { opt } = parseArgs(['http://127.0.0.1:1']);
-  const defaults = { '--race-count': opt.raceCount, '--race-attempts': opt.raceAttempts, '--hang-ms': opt.hangMs, '--format': opt.format, '--origin-check': opt.originCheck };
-  for (const [flag, value] of Object.entries(defaults)) assert.equal(rows.find((r) => r.flag === flag).fallback, `\`${value}\``, `${flag} default`);
+  const defaults = {
+    '--race-count': opt.raceCount,
+    '--race-attempts': opt.raceAttempts,
+    '--hang-ms': opt.hangMs,
+    '--format': opt.format,
+    '--origin-check': opt.originCheck,
+  };
+  for (const [flag, value] of Object.entries(defaults))
+    assert.equal(rows.find((r) => r.flag === flag).fallback, `\`${value}\``, `${flag} default`);
 });
 
 test('every eval case grants only read tools and the Skill tool, in its frontmatter', () => {
@@ -89,7 +123,8 @@ test('no directory named "test" exists, because plain "node --test" would run ev
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (!e.isDirectory() || e.name === 'node_modules' || e.name === '.git') continue;
-      if (e.name === 'test') stray.push(join(dir, e.name)); else walk(join(dir, e.name));
+      if (e.name === 'test') stray.push(join(dir, e.name));
+      else walk(join(dir, e.name));
     }
   };
   walk(join(import.meta.dirname, '..'));

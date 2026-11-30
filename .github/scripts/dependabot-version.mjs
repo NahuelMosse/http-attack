@@ -15,8 +15,9 @@ const SHIPPED = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
 const before = JSON.parse(git('show', `${base}:package.json`));
 const after = JSON.parse(readFileSync('package.json', 'utf8'));
-const shippedChanged = SHIPPED.some((field) => JSON.stringify(before[field] ?? {}) !== JSON.stringify(after[field] ?? {}))
-  || git('diff', '--name-only', base, 'HEAD', '--', 'npm-shrinkwrap.json').trim() !== '';
+const shippedChanged =
+  SHIPPED.some((field) => JSON.stringify(before[field] ?? {}) !== JSON.stringify(after[field] ?? {})) ||
+  git('diff', '--name-only', base, 'HEAD', '--', 'npm-shrinkwrap.json').trim() !== '';
 
 if (!shippedChanged) {
   console.log('the update does not reach the published package: version unchanged');
@@ -43,7 +44,10 @@ if (!shippedChanged) {
 
 function published(name, version) {
   try {
-    return execFileSync('npm', ['view', `${name}@${version}`, 'version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() === version;
+    return (
+      execFileSync('npm', ['view', `${name}@${version}`, 'version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() ===
+      version
+    );
   } catch (error) {
     // E404: the package itself is not on npm yet. Any other failure (registry down) must not pass as "not published".
     if (String(error.stderr).includes('E404')) return false;

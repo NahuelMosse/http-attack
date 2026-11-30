@@ -2,7 +2,18 @@
   "name": "http-attack",
   "version": "1.2.0",
   "description": "Adversarial probes against an HTTP API running on this machine: malformed input, parser errors, races, injection, database faults, missing auth, IDOR and CSRF.",
-  "keywords": ["http", "api", "security", "testing", "fuzzing", "idor", "csrf", "sql-injection", "hardening", "cli"],
+  "keywords": [
+    "http",
+    "api",
+    "security",
+    "testing",
+    "fuzzing",
+    "idor",
+    "csrf",
+    "sql-injection",
+    "hardening",
+    "cli"
+  ],
   "license": "MIT",
   "author": "Nahuel Mosse",
   "repository": {
@@ -42,12 +53,15 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
     "prepack": "npm run build",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test --test-force-exit --test-concurrency=4 tests/args.test.mjs tests/docs.test.mjs tests/repo.test.mjs",
     "test:e2e": "node --test --test-force-exit --test-concurrency=4 tests/api.test.mjs tests/cli.test.mjs tests/findings.test.mjs tests/fixtures.test.mjs tests/origin-host-contract.test.mjs tests/package.test.mjs tests/parity.test.mjs tests/review-fixes.test.mjs tests/race-case-twin.test.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "^22.20.7",
     "typescript": "^7.0.2"
   }

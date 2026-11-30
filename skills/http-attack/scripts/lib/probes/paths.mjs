@@ -1,11 +1,19 @@
 import { is2xx } from '../http.mjs';
-const HUGE = ['9'.repeat(30), '-' + '9'.repeat(30), '1e3', ''];
+const HUGE = ['9'.repeat(30), `-${'9'.repeat(30)}`, '1e3', ''];
 // Broken percent-encoding in the path is probed separately (`/%`), so it is not repeated here.
-const PATH_PARAMS = [['huge-number', '9'.repeat(30)], ['negative', '-1'], ['letters', 'abc'], ['invalid-uuid', 'not-a-uuid']];
+const PATH_PARAMS = [
+    ['huge-number', '9'.repeat(30)],
+    ['negative', '-1'],
+    ['letters', 'abc'],
+    ['invalid-uuid', 'not-a-uuid'],
+];
 // Marker, regexp pairs: a hit on a 2xx that is not an HTML page means the file came back.
 const LEAKS = [
-    ['/.git/config', /\[core\]/], ['/.env', /^[A-Z][A-Z0-9_]*=/m], ['/package.json', /"(dependencies|scripts)"\s*:/],
-    ['/../../etc/passwd', /root:.*:0:0:/], ['/%2e%2e/%2e%2e/etc/passwd', /root:.*:0:0:/],
+    ['/.git/config', /\[core\]/],
+    ['/.env', /^[A-Z][A-Z0-9_]*=/m],
+    ['/package.json', /"(dependencies|scripts)"\s*:/],
+    ['/../../etc/passwd', /root:.*:0:0:/],
+    ['/%2e%2e/%2e%2e/etc/passwd', /root:.*:0:0:/],
     ['/..%5c..%5cwindows/win.ini', /\[fonts\]|for 16-bit app support/i],
 ];
 // Digits and long hex/uuid runs vary between two responses of the same route; compare without them.
@@ -27,7 +35,7 @@ export async function pathProbes(run, { writes, itemTemplate }) {
             seenPaths.add(p);
             const pathTarget = `GET ${p}`;
             const s = spec('double-slash', pathTarget, `GET /${p} (double slash)`);
-            const [slash, plain] = [await client.send('GET', '/' + p), await client.send('GET', p)];
+            const [slash, plain] = [await client.send('GET', `/${p}`), await client.send('GET', p)];
             if (!(await run.transportFault(slash, s, 'a 4xx or the same resource, never a 5xx: "//x" is a path, not a host'))) {
                 if (is2xx(slash.s) && (slash.s !== plain.s || shape(slash.text) !== shape(plain.text))) {
                     run.fail('double-slash-mismatch', s, slash.s, `the same answer as ${p} (${plain.s}) or a 4xx`, `//${p.slice(1)} answered something else than ${p}: it is likely parsed as a host`);

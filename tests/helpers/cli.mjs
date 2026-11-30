@@ -13,10 +13,18 @@ const FAST = ['--hang-ms', '600'];
 export function runCli(args, { cwd, env, entry = CLI, timeoutMs = 180_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [entry, ...args], { cwd, env: { ...process.env, MSYS_NO_PATHCONV: '1', ...env } });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', (d) => { stdout += d; });
-    child.stderr.on('data', (d) => { stderr += d; });
-    const timer = setTimeout(() => { child.kill(); reject(new Error(`CLI timed out: ${args.join(' ')}`)); }, timeoutMs);
+    let stdout = '',
+      stderr = '';
+    child.stdout.on('data', (d) => {
+      stdout += d;
+    });
+    child.stderr.on('data', (d) => {
+      stderr += d;
+    });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`CLI timed out: ${args.join(' ')}`));
+    }, timeoutMs);
     child.on('close', (code) => {
       clearTimeout(timer);
       resolve({ code, stdout, stderr, json: () => JSON.parse(stdout) });
@@ -40,6 +48,22 @@ export async function attack(url, args, options) {
 
 // Every directory made here is removed when the test process exits.
 const made = [];
-process.on('exit', () => { for (const d of made) { try { rmSync(d, { recursive: true, force: true }); } catch { /* still held open: the OS cleans the temp dir */ } } });
-export const tempDir = () => { const d = mkdtempSync(join(tmpdir(), 'http-attack-test-')); made.push(d); return d; };
-export const writeTemp = (dir, name, content) => { const p = join(dir, name); writeFileSync(p, content); return p; };
+process.on('exit', () => {
+  for (const d of made) {
+    try {
+      rmSync(d, { recursive: true, force: true });
+    } catch {
+      /* still held open: the OS cleans the temp dir */
+    }
+  }
+});
+export const tempDir = () => {
+  const d = mkdtempSync(join(tmpdir(), 'http-attack-test-'));
+  made.push(d);
+  return d;
+};
+export const writeTemp = (dir, name, content) => {
+  const p = join(dir, name);
+  writeFileSync(p, content);
+  return p;
+};

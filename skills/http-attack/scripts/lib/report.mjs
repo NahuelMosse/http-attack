@@ -8,7 +8,9 @@ export function summarize(rows) {
     const suppressed = count((r) => r.verdict === 'suppressed');
     return {
         run: passed + failed + count((r) => r.verdict === 'suppressed' && r.was === 'fail'),
-        passed, failed, suppressed,
+        passed,
+        failed,
+        suppressed,
         notRun: count((r) => r.verdict === 'not-run'),
         skipped: count((r) => r.verdict === 'skipped'),
         info: count((r) => r.verdict === 'info'),
@@ -33,10 +35,31 @@ export function renderJson({ base, rows, summary, unusedIgnores, unusedRoutes = 
         findings: findings.map((r) => r.id),
         unusedIgnores: unusedIgnores.map((i) => i.id),
         unusedRoutes,
-        rows: rows.map(({ id, rule, group, probe, target, name, verdict, severity, got, expected, evidence, was, suppressedBy }) => ({ id, rule: rule ?? null, group, probe, target, name, verdict, severity: severity ?? null, got: got ?? '', expected: expected ?? '', evidence: evidence ?? null, was: was ?? null, suppressedBy: suppressedBy ?? null })),
+        rows: rows.map(({ id, rule, group, probe, target, name, verdict, severity, got, expected, evidence, was, suppressedBy }) => ({
+            id,
+            rule: rule ?? null,
+            group,
+            probe,
+            target,
+            name,
+            verdict,
+            severity: severity ?? null,
+            got: got ?? '',
+            expected: expected ?? '',
+            evidence: evidence ?? null,
+            was: was ?? null,
+            suppressedBy: suppressedBy ?? null,
+        })),
     }, null, 2);
 }
-const MARK = { fail: (r) => `FAIL ${r.severity.padEnd(8)}`, 'not-run': () => 'NOT RUN      ', pass: () => 'pass         ', skipped: () => 'skipped      ', info: () => 'info         ', suppressed: () => 'suppressed   ' };
+const MARK = {
+    fail: (r) => `FAIL ${r.severity.padEnd(8)}`,
+    'not-run': () => 'NOT RUN      ',
+    pass: () => 'pass         ',
+    skipped: () => 'skipped      ',
+    info: () => 'info         ',
+    suppressed: () => 'suppressed   ',
+};
 export function renderText({ rows, summary, unusedIgnores, unusedRoutes = [] }) {
     const out = [];
     const pad = ' '.repeat(20);
@@ -62,7 +85,7 @@ export function renderText({ rows, summary, unusedIgnores, unusedRoutes = [] }) 
     for (const k of unusedRoutes)
         out.push(`warning: the route settings "${k}" matched no request`);
     const s = summary;
-    out.push('', `${s.run} probes run - ${s.failed} findings (critical ${s.bySeverity.critical}, high ${s.bySeverity.high}, medium ${s.bySeverity.medium}, low ${s.bySeverity.low})`
-        + ` - ${s.suppressed} suppressed - ${s.notRun} not run${s.skipped ? ` - ${s.skipped} skipped by configuration` : ''}${s.info ? ` - ${s.info} info` : ''}`);
+    out.push('', `${s.run} probes run - ${s.failed} findings (critical ${s.bySeverity.critical}, high ${s.bySeverity.high}, medium ${s.bySeverity.medium}, low ${s.bySeverity.low})` +
+        ` - ${s.suppressed} suppressed - ${s.notRun} not run${s.skipped ? ` - ${s.skipped} skipped by configuration` : ''}${s.info ? ` - ${s.info} info` : ''}`);
     return out.join('\n');
 }

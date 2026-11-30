@@ -5,7 +5,13 @@ export type Verdict = 'pass' | 'fail' | 'not-run' | 'skipped' | 'info' | 'suppre
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 
 // Probe and target form the stable id of a row; `hint` is extra evidence for a 5xx.
-export interface Spec { group: string; probe: string; target: string; name: string; hint?: string }
+export interface Spec {
+  group: string;
+  probe: string;
+  target: string;
+  name: string;
+  hint?: string;
+}
 
 export interface Row extends Spec {
   id: string;
@@ -20,9 +26,20 @@ export interface Row extends Spec {
 }
 
 // A request the user describes: a write, or a create guarded by a unique key.
-export interface WriteRequest { method: string; path: string; body: string; contentType?: string }
-export interface SearchSpec { path: string; param: string }
-export interface IgnoreEntry { id: string; reason: string }
+export interface WriteRequest {
+  method: string;
+  path: string;
+  body: string;
+  contentType?: string;
+}
+export interface SearchSpec {
+  path: string;
+  param: string;
+}
+export interface IgnoreEntry {
+  id: string;
+  reason: string;
+}
 // An argv list run without a shell, or a command line run through it.
 export type Command = string | string[];
 
@@ -136,4 +153,8 @@ export interface RawResult {
 }
 
 // The legitimate create a write's other probes depend on.
-export interface Legit { ok: boolean; res?: Res; item?: string | null }
+export interface Legit {
+  ok: boolean;
+  res?: Res;
+  item?: string | null;
+}

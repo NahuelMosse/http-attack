@@ -9,7 +9,9 @@ const SQLITE_BUSY_TIMEOUT_MS = 3000;
 // Experimental on some Node versions: the warning is not the user's concern.
 const importSqlite = async () => {
     const emit = process.emitWarning;
-    process.emitWarning = ((w, ...rest) => (String(w?.message ?? w).includes('SQLite') ? undefined : emit.call(process, w, ...rest)));
+    process.emitWarning = ((w, ...rest) => String(w?.message ?? w).includes('SQLite')
+        ? undefined
+        : emit.call(process, w, ...rest));
     try {
         return await import('node:sqlite');
     }
@@ -32,7 +34,9 @@ export async function faultProbe(run, w) {
     const spec = { group: 'faults', probe: 'database-fault', target, name: `${target} with ${how}` };
     const expected = '503 or 500 with the generic error body and the common headers; the process keeps answering';
     if (!w) {
-        run.notRun(spec, opts.writes.length ? 'no legitimate write succeeded: the fault probe sends one while the database is broken, so it has nothing to send' : 'a fault probe needs a --write');
+        run.notRun(spec, opts.writes.length
+            ? 'no legitimate write succeeded: the fault probe sends one while the database is broken, so it has nothing to send'
+            : 'a fault probe needs a --write');
         return;
     }
     const st = run.settings(w.method, w.path);
@@ -57,10 +61,15 @@ export async function faultProbe(run, w) {
             run.notRun(spec, `could not lock the database: ${e.message}`);
             return;
         }
-        release = () => { try {
-            db.exec('ROLLBACK');
-        }
-        catch { /* the lock was already gone */ } db.close(); };
+        release = () => {
+            try {
+                db.exec('ROLLBACK');
+            }
+            catch {
+                /* the lock was already gone */
+            }
+            db.close();
+        };
     }
     else {
         const started = runCommand(opts.faultCmd);

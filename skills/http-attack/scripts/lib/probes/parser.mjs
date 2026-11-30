@@ -10,9 +10,27 @@ export async function parserProbes(run, { writes }) {
     const smuggleTarget = writes[0]?.path ?? '/';
     const RAW = [
         ['garbage-request-line', 'GARBAGE request line', 'GARBAGE\r\n\r\n', '400', false],
-        ['non-ascii-path', 'non-ASCII bytes in the request path', Buffer.from(`GET /ñandú HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`, 'utf8'), 'any non-5xx (a 2xx is fine for a catch-all route)', true],
-        ['big-header', `${Math.round(bigHeader / 1024)} KB header`, `GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\nX-Big: ${'a'.repeat(bigHeader)}\r\n\r\n`, '431', false],
-        ['cl-te-conflict', 'conflicting Content-Length and Transfer-Encoding', `POST ${smuggleTarget} HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n`, '400 (request smuggling guard)', false],
+        [
+            'non-ascii-path',
+            'non-ASCII bytes in the request path',
+            Buffer.from(`GET /ñandú HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`, 'utf8'),
+            'any non-5xx (a 2xx is fine for a catch-all route)',
+            true,
+        ],
+        [
+            'big-header',
+            `${Math.round(bigHeader / 1024)} KB header`,
+            `GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\nX-Big: ${'a'.repeat(bigHeader)}\r\n\r\n`,
+            '431',
+            false,
+        ],
+        [
+            'cl-te-conflict',
+            'conflicting Content-Length and Transfer-Encoding',
+            `POST ${smuggleTarget} HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n`,
+            '400 (request smuggling guard)',
+            false,
+        ],
     ];
     for (const [probe, what, payload, want, anyOk] of RAW) {
         const spec = { group: 'parser', probe, target: 'raw', name: `raw: ${what}` };
@@ -38,7 +56,9 @@ export async function parserProbes(run, { writes }) {
             if (anyOk)
                 run.pass(spec, v.s, expected);
             else
-                run.fail('parser-accepted', spec, v.s, expected, probe === 'big-header' ? `the header limit is above ${Math.round(bigHeader / 1024)} KB: set maxHeaderBytes to the app's limit` : undefined);
+                run.fail('parser-accepted', spec, v.s, expected, probe === 'big-header'
+                    ? `the header limit is above ${Math.round(bigHeader / 1024)} KB: set maxHeaderBytes to the app's limit`
+                    : undefined);
             continue;
         }
         const missing = opts.common.filter((h) => v.headers?.[h] === undefined);

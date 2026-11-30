@@ -1,26 +1,35 @@
 // A body that never ends in both framings, HEAD on a write-only route, and a race whose successes redirect.
-import test from 'node:test';
+
 import assert from 'node:assert/strict';
-import { ALICE, ITEM, attack } from './helpers/cli.mjs';
+import test from 'node:test';
+import { ALICE, attack, ITEM } from './helpers/cli.mjs';
 import { startQuirkServer } from './helpers/quirk-server.mjs';
 
 const withServer = async (quirks, fn) => {
   const s = await startQuirkServer(quirks);
-  try { return await fn(s); } finally { await s.close(); }
+  try {
+    return await fn(s);
+  } finally {
+    await s.close();
+  }
 };
 const LIMIT = ['--body-limit', String(3 << 20)];
 
-test('with a declared limit, a never-ending body cut by a reset instead of a 413 is a finding', () => withServer({ streamLimit: 3 << 20, streamReset: true }, async (s) => {
-  const r = await attack(s.url, [...ALICE, '--write', ITEM, ...LIMIT]);
-  assert.ok(r.has('connection-dropped:body-never-ends:POST /items'));
-  assert.ok(r.has('connection-dropped:body-never-ends-length:POST /items'));
-}));
+test('with a declared limit, a never-ending body cut by a reset instead of a 413 is a finding', () =>
+  withServer({ streamLimit: 3 << 20, streamReset: true }, async (s) => {
+    const r = await attack(s.url, [...ALICE, '--write', ITEM, ...LIMIT]);
+    assert.ok(r.has('connection-dropped:body-never-ends:POST /items'));
+    assert.ok(r.has('connection-dropped:body-never-ends-length:POST /items'));
+  }));
 
 test('a never-ending body with a Content-Length that does not arrive: read forever fails, a 413 passes', async () => {
   await withServer({}, async (s) => {
     const r = await attack(s.url, [...ALICE, '--write', ITEM]);
     assert.ok(r.has('no-body-limit:body-never-ends-length:POST /items'));
-    assert.ok(s.requests.some((q) => q.headers['content-length'] === String(100 << 20)), 'the large Content-Length really went out');
+    assert.ok(
+      s.requests.some((q) => q.headers['content-length'] === String(100 << 20)),
+      'the large Content-Length really went out',
+    );
   });
   await withServer({ streamLimit: 3 << 20 }, async (s) => {
     const r = await attack(s.url, [...ALICE, '--write', ITEM, ...LIMIT]);
@@ -62,13 +71,15 @@ test('a race of one 201 and 302s back to the form or to the same item is one cre
   }
 });
 
-test('with a declared limit, a never-ending body refused with a 4xx other than 413 is a finding', () => withServer({ streamLimit: 3 << 20, streamStatus: 400 }, async (s) => {
-  const r = await attack(s.url, [...ALICE, '--write', ITEM, ...LIMIT]);
-  assert.ok(r.has('no-body-limit:body-never-ends:POST /items'));
-}));
+test('with a declared limit, a never-ending body refused with a 4xx other than 413 is a finding', () =>
+  withServer({ streamLimit: 3 << 20, streamStatus: 400 }, async (s) => {
+    const r = await attack(s.url, [...ALICE, '--write', ITEM, ...LIMIT]);
+    assert.ok(r.has('no-body-limit:body-never-ends:POST /items'));
+  }));
 
-test('HEAD on a write-only route answered 405 without Allow fails and does not pass', () => withServer({ noHead: true }, async (s) => {
-  const r = await attack(s.url, [...ALICE, '--write', ITEM]);
-  assert.ok(r.has('missing-allow:head:HEAD /items'));
-  assert.equal(r.row('ok:head:HEAD /items'), undefined);
-}));
+test('HEAD on a write-only route answered 405 without Allow fails and does not pass', () =>
+  withServer({ noHead: true }, async (s) => {
+    const r = await attack(s.url, [...ALICE, '--write', ITEM]);
+    assert.ok(r.has('missing-allow:head:HEAD /items'));
+    assert.equal(r.row('ok:head:HEAD /items'), undefined);
+  }));

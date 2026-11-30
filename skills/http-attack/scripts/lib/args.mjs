@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formToJson } from './body.mjs';
-import { UsageError, errCode } from './errors.mjs';
+import { errCode, UsageError } from './errors.mjs';
 export const HELP = `http-attack: adversarial probes against an HTTP API running on this machine.
 
 usage: node http-attack.mjs <base-url> [options]
@@ -76,7 +76,8 @@ const intFlag = (flag, text, min, max) => {
 // Git Bash and MSYS2 rewrite "/path" into a Windows path before node sees it. The path is restored when its prefix is a
 // known install root; a path given without the leading slash is also accepted.
 const unixRoots = (env) => [env.EXEPATH, env.MSYSTEM_PREFIX && resolve(env.MSYSTEM_PREFIX, '..'), 'C:\\msys64', 'C:\\msys32']
-    .filter((p) => Boolean(p)).map((p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase());
+    .filter((p) => Boolean(p))
+    .map((p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase());
 export const unmangle = (value, env = process.env) => {
     const text = String(value);
     if (!/^[A-Za-z]:[\\/]/.test(text))
@@ -89,7 +90,7 @@ export const unmangle = (value, env = process.env) => {
 };
 // A request path is printable ASCII: a space or a non-ASCII character would crash the HTTP client, so it is rejected here.
 export const toPath = (value, env) => {
-    const path = '/' + unmangle(value, env).replace(/^\/+/, '');
+    const path = `/${unmangle(value, env).replace(/^\/+/, '')}`;
     if (/[^\x21-\x7e]/.test(path))
         throw new UsageError(`"${path}" is not a valid request path: percent-encode spaces and non-ASCII characters (a%20b).`);
     return path;
@@ -99,11 +100,15 @@ const headerInto = (target, line, flag) => {
     const at = String(line).indexOf(':');
     const key = String(line).slice(0, at).trim().toLowerCase();
     need(at > 0 && HEADER_NAME.test(key), `${flag} wants "Name: value", got "${line}".`);
-    target[key] = String(line).slice(at + 1).trim();
+    target[key] = String(line)
+        .slice(at + 1)
+        .trim();
 };
 export const readBodyFile = (name, cwd, flag) => {
     try {
-        return readFileSync(resolve(cwd, name), 'utf8').replace(/^\uFEFF/, '').trim();
+        return readFileSync(resolve(cwd, name), 'utf8')
+            .replace(/^\uFEFF/, '')
+            .trim();
     }
     catch (e) {
         throw new UsageError(`${flag}: cannot read the body file "${name}": ${errCode(e)}`);
@@ -127,8 +132,8 @@ export const checkBody = (body, contentType, flag, source) => {
     catch (e) {
         throw new UsageError(source
             ? `${flag}: ${source} is not valid JSON, ${errorPosition(e)}.`
-            : `${flag}: the body is not valid JSON, ${errorPosition(e)}.\nreceived: ${body.slice(0, 300)}\n`
-                + 'PowerShell 5.1 strips the quotes of inline JSON: put the body in a file and pass "<METHOD> <path> @body.json".');
+            : `${flag}: the body is not valid JSON, ${errorPosition(e)}.\nreceived: ${body.slice(0, 300)}\n` +
+                'PowerShell 5.1 strips the quotes of inline JSON: put the body in a file and pass "<METHOD> <path> @body.json".');
     }
 };
 export const requestSpec = (text, flag, { cwd, env, contentType, json = false }) => {
@@ -144,12 +149,43 @@ export const requestSpec = (text, flag, { cwd, env, contentType, json = false })
     checkBody(body, contentType, flag, fromFile && `the body file "${fromFile}"`);
     return { method: method.toUpperCase(), path: toPath(path, env), body, contentType };
 };
-export const FLAGS_WITH_VALUE = new Set(['--write', '--read', '--search', '--unique', '--item-path', '--vary', '--content-type', '--header',
-    '--auth-env', '--auth-header-name', '--other-header', '--other-auth-env', '--common-headers', '--raw-exempt', '--body-limit', '--config',
-    '--fault-sqlite', '--persist-save', '--persist-verify', '--race-count', '--race-attempts',
-    '--hang-ms', '--format', '--origin-check', '--openapi', '--leak-path', '--ignore']);
+export const FLAGS_WITH_VALUE = new Set([
+    '--write',
+    '--read',
+    '--search',
+    '--unique',
+    '--item-path',
+    '--vary',
+    '--content-type',
+    '--header',
+    '--auth-env',
+    '--auth-header-name',
+    '--other-header',
+    '--other-auth-env',
+    '--common-headers',
+    '--raw-exempt',
+    '--body-limit',
+    '--config',
+    '--fault-sqlite',
+    '--persist-save',
+    '--persist-verify',
+    '--race-count',
+    '--race-attempts',
+    '--hang-ms',
+    '--format',
+    '--origin-check',
+    '--openapi',
+    '--leak-path',
+    '--ignore',
+]);
 export const BOOLEAN_FLAGS = new Set(['--csrf', '--json', '--no-ambient', '--strict-host', '--host-check', '--help']);
-const BOOLEAN_OPTIONS = { '--csrf': 'csrf', '--json': 'json', '--no-ambient': 'noAmbient', '--strict-host': 'strictHost', '--host-check': 'hostCheck' };
+const BOOLEAN_OPTIONS = {
+    '--csrf': 'csrf',
+    '--json': 'json',
+    '--no-ambient': 'noAmbient',
+    '--strict-host': 'strictHost',
+    '--host-check': 'hostCheck',
+};
 const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|[\w-]+\.localhost)$/i;
 export const parseBase = (text, env = process.env) => {
     need(/^https?:\/\//i.test(text ?? ''), 'The first argument is the base URL, e.g. http://127.0.0.1:3000.');
@@ -167,9 +203,27 @@ export const parseBase = (text, env = process.env) => {
 };
 export function parseArgs(argv, { cwd = process.cwd(), env = process.env } = {}) {
     const opt = {
-        writes: [], reads: [], searches: [], uniques: [], common: [], headers: {}, otherHeaders: {}, authHeaderNames: [],
-        leakPaths: [], ignore: [], csrf: false, json: false, hostCheck: false, noAmbient: false, strictHost: false, originCheck: 'cookie',
-        format: 'text', help: false, raceCount: 8, raceAttempts: 1, hangMs: 6000,
+        writes: [],
+        reads: [],
+        searches: [],
+        uniques: [],
+        common: [],
+        headers: {},
+        otherHeaders: {},
+        authHeaderNames: [],
+        leakPaths: [],
+        ignore: [],
+        csrf: false,
+        json: false,
+        hostCheck: false,
+        noAmbient: false,
+        strictHost: false,
+        originCheck: 'cookie',
+        format: 'text',
+        help: false,
+        raceCount: 8,
+        raceAttempts: 1,
+        hangMs: 6000,
     };
     if (argv.includes('--help') || argv.includes('-h'))
         return { help: true, opt: { ...opt, help: true } };
@@ -231,7 +285,10 @@ export function parseArgs(argv, { cwd = process.cwd(), env = process.env } = {})
                 opt.contentType = value;
                 break;
             case '--common-headers':
-                opt.common = value.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+                opt.common = value
+                    .split(',')
+                    .map((h) => h.trim().toLowerCase())
+                    .filter(Boolean);
                 break;
             case '--raw-exempt':
                 opt.rawExempt = value;
@@ -275,9 +332,13 @@ export function parseArgs(argv, { cwd = process.cwd(), env = process.env } = {})
                 opt.leakPaths.push(toPath(value, env));
                 break;
             case '--ignore':
-                opt.ignore.push(...value.split(',').map((id) => id.trim()).filter(Boolean));
+                opt.ignore.push(...value
+                    .split(',')
+                    .map((id) => id.trim())
+                    .filter(Boolean));
                 break;
-            default: throw new UsageError(`Unknown option ${flag}.`);
+            default:
+                throw new UsageError(`Unknown option ${flag}.`);
         }
     }
     need(!Object.keys(opt.otherHeaders).length || !Object.entries(opt.otherHeaders).every(([k, v]) => opt.headers[k] === v), 'The credentials for user B are the same credentials as user A: the ownership rows would prove nothing.');

@@ -1,6 +1,7 @@
 // Argument parsing without a server: what the parser accepts and what it rejects.
-import test from 'node:test';
+
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import { parseArgs } from '../skills/http-attack/scripts/lib/args.mjs';
 
 const BASE = 'http://127.0.0.1:9';

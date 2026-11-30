@@ -1,17 +1,32 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { UsageError, errCode } from './errors.mjs';
-import { formToJson } from './body.mjs';
-import { RULES } from './registry.mjs';
 import { checkBody, errorPosition, readBodyFile, toPath } from './args.mjs';
+import { formToJson } from './body.mjs';
+import { errCode, UsageError } from './errors.mjs';
+import { RULES } from './registry.mjs';
 export const DEFAULT_CONFIG_FILE = 'http-attack.config.json';
 // Settings that describe the app and may be given for every route at once.
 const GENERAL_KEYS = ['bodyLimit', 'maxHeaderBytes', 'invalidUtf8', 'vary', 'contentType'];
 // Settings that relax a check: only for one route, and only with the reason written down (they act as suppressions).
 const RELAXING_KEYS = ['public', 'idempotentCreate'];
 const ROUTE_KEYS = [...GENERAL_KEYS, ...RELAXING_KEYS, 'reason'];
-const TOP_KEYS = [...GENERAL_KEYS, 'routes', 'ignore', 'commonHeaders', 'rawExempt', 'authHeaderNames', 'itemPath', 'persistIgnore',
-    'persistDir', 'faultCmd', 'faultRestore', 'writes', 'reads', 'searches', 'uniques'];
+const TOP_KEYS = [
+    ...GENERAL_KEYS,
+    'routes',
+    'ignore',
+    'commonHeaders',
+    'rawExempt',
+    'authHeaderNames',
+    'itemPath',
+    'persistIgnore',
+    'persistDir',
+    'faultCmd',
+    'faultRestore',
+    'writes',
+    'reads',
+    'searches',
+    'uniques',
+];
 function fail(file, msg) {
     throw new UsageError(`${file}: ${msg}`);
 }
@@ -71,7 +86,18 @@ export const checkIgnore = (file, entry, i) => {
 export function loadConfig(file, { cwd = process.cwd(), env = process.env, json: toJson = false } = {}) {
     const explicit = file !== undefined;
     const path = resolve(cwd, file ?? DEFAULT_CONFIG_FILE);
-    const empty = { settings: {}, routes: {}, usedRoutes: new Set(), ignore: [], persistIgnore: [], writes: [], reads: [], searches: [], uniques: [], path: null };
+    const empty = {
+        settings: {},
+        routes: {},
+        usedRoutes: new Set(),
+        ignore: [],
+        persistIgnore: [],
+        writes: [],
+        reads: [],
+        searches: [],
+        uniques: [],
+        path: null,
+    };
     if (!explicit && !existsSync(path))
         return empty;
     let raw = '';
@@ -107,7 +133,8 @@ export function loadConfig(file, { cwd = process.cwd(), env = process.env, json:
     const ignore = json.ignore ?? [];
     if (!Array.isArray(ignore))
         fail(path, '"ignore" must be a list.');
-    ignore.forEach((entry, i) => checkIgnore(path, entry, i));
+    for (const [i, entry] of ignore.entries())
+        checkIgnore(path, entry, i);
     if ('persistDir' in json && typeof json.persistDir !== 'string')
         fail(path, '"persistDir" must be a string.');
     for (const k of ['faultCmd', 'faultRestore']) {
@@ -121,8 +148,12 @@ export function loadConfig(file, { cwd = process.cwd(), env = process.env, json:
     if (json.faultCmd && !json.faultRestore)
         fail(path, '"faultCmd" needs "faultRestore", the command that undoes it (docker pause db → docker unpause db).');
     // biome-ignore lint/suspicious/noExplicitAny: the entries are validated by the callers
-    const list = (k) => { const v = json[k] ?? []; if (!Array.isArray(v))
-        fail(path, `"${k}" must be a list.`); return v; };
+    const list = (k) => {
+        const v = json[k] ?? [];
+        if (!Array.isArray(v))
+            fail(path, `"${k}" must be a list.`);
+        return v;
+    };
     const requests = (k) => list(k).map((r, i) => requestOf(path, `${k}[${i}]`, r, cwd, env, toJson));
     return {
         path,
@@ -132,9 +163,14 @@ export function loadConfig(file, { cwd = process.cwd(), env = process.env, json:
         ignore,
         persistIgnore: list('persistIgnore'),
         persistDir: json.persistDir ? resolve(cwd, json.persistDir) : undefined,
-        faultCmd: json.faultCmd, faultRestore: json.faultRestore,
-        commonHeaders: json.commonHeaders, rawExempt: json.rawExempt, authHeaderNames: json.authHeaderNames, itemPath: json.itemPath,
-        writes: requests('writes'), uniques: requests('uniques'),
+        faultCmd: json.faultCmd,
+        faultRestore: json.faultRestore,
+        commonHeaders: json.commonHeaders,
+        rawExempt: json.rawExempt,
+        authHeaderNames: json.authHeaderNames,
+        itemPath: json.itemPath,
+        writes: requests('writes'),
+        uniques: requests('uniques'),
         reads: list('reads').map((r) => toPath(r, env)),
         searches: list('searches').map((s, i) => {
             if (typeof s?.path !== 'string' || typeof s.param !== 'string')
@@ -144,8 +180,12 @@ export function loadConfig(file, { cwd = process.cwd(), env = process.env, json:
     };
 }
 // A route key matches a path literally, or as a template: "/items/{id}" matches "/items/42".
-const keyMatches = (keyPath, path) => keyPath === path
-    || (keyPath.includes('{') && new RegExp(`^${keyPath.split(/\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]+')}$`).test(path));
+const keyMatches = (keyPath, path) => keyPath === path ||
+    (keyPath.includes('{') &&
+        new RegExp(`^${keyPath
+            .split(/\{[^}]*\}/)
+            .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .join('[^/]+')}$`).test(path));
 // Settings for one route: top-level defaults, then the matching path keys, then "METHOD path"; the command line wins over the defaults.
 export const routeSettings = (config, flags, method, path) => {
     const bare = path.split('?')[0];
@@ -154,7 +194,10 @@ export const routeSettings = (config, flags, method, path) => {
         ...(flags.bodyLimit ? { bodyLimit: flags.bodyLimit } : {}),
         ...(flags.vary ? { vary: flags.vary } : {}),
     };
-    const take = (key) => { config.usedRoutes?.add(key); Object.assign(merged, config.routes[key]); };
+    const take = (key) => {
+        config.usedRoutes?.add(key);
+        Object.assign(merged, config.routes[key]);
+    };
     const keys = Object.keys(config.routes);
     for (const key of keys)
         if (!/^[A-Z]+ /.test(key) && keyMatches(key, bare))
@@ -168,8 +211,10 @@ export const routeSettings = (config, flags, method, path) => {
 };
 export const unusedRoutes = (config) => Object.keys(config.routes).filter((k) => !config.usedRoutes.has(k));
 // A pattern is an id, a rule, "<rule>:<probe>" (every target of that probe) or an id prefix ending in *.
-const matches = (pattern, row) => pattern === row.id || pattern === row.rule || row.id.startsWith(`${pattern}:`)
-    || (pattern.endsWith('*') && row.id.startsWith(pattern.slice(0, -1)));
+const matches = (pattern, row) => pattern === row.id ||
+    pattern === row.rule ||
+    row.id.startsWith(`${pattern}:`) ||
+    (pattern.endsWith('*') && row.id.startsWith(pattern.slice(0, -1)));
 // A suppression keeps the row, marked with its reason; it no longer counts as a finding or a gap.
 export function applyIgnores(rows, ignore) {
     const used = new Set();

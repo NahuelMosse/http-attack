@@ -10,7 +10,8 @@ const HEAD = `HTTP/1.1 413 Payload Too Large\r\ncontent-type: application/json\r
 export async function startEarlyCloseServer() {
   const server = createServer((req, res) => {
     if (req.method === 'POST' && Number(req.headers['content-length'] ?? 0) > LIMIT) {
-      let seen = 0, refused = false;
+      let seen = 0,
+        refused = false;
       req.on('data', (d) => {
         seen += d.length;
         if (seen < LIMIT * 4 || refused) return;
@@ -29,5 +30,12 @@ export async function startEarlyCloseServer() {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }) };
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
+  };
 }

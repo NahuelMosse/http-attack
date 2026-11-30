@@ -1,12 +1,13 @@
 // The npm package and the vendored skill: what is published, that the tarball installs and runs, and that the skill
 // directory alone (what `npx skills add` copies) holds a working CLI.
-import test from 'node:test';
+
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import test from 'node:test';
 import { promisify } from 'node:util';
-import { ALICE, BOB, ITEM, ROOT, SKILL, attack, runCli, tempDir } from './helpers/cli.mjs';
+import { ALICE, attack, BOB, ITEM, ROOT, runCli, SKILL, tempDir } from './helpers/cli.mjs';
 import { startFixture } from './helpers/fixtures.mjs';
 
 const run = promisify(execFile);
@@ -14,7 +15,13 @@ const json = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
 const BIN = 'skills/http-attack/scripts/http-attack.mjs';
 
 // npm is a .cmd shim on Windows, which only runs through a shell; every argument passed here is a plain word or a path without spaces.
-const npm = (args, cwd) => run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 16 * 1024 * 1024 });
+const npm = (args, cwd) =>
+  run(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
+    cwd,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+    maxBuffer: 16 * 1024 * 1024,
+  });
 
 test('package.json is publishable and its version matches the plugin manifest', () => {
   const pkg = json('package.json');
@@ -22,7 +29,10 @@ test('package.json is publishable and its version matches the plugin manifest', 
   assert.equal(pkg.private, undefined);
   assert.equal(pkg.version, json('.claude-plugin', 'plugin.json').version);
   assert.deepEqual(pkg.bin, { 'http-attack': BIN });
-  assert.deepEqual(pkg.exports, { '.': { types: './skills/http-attack/scripts/index.d.mts', default: './skills/http-attack/scripts/index.mjs' }, './package.json': './package.json' });
+  assert.deepEqual(pkg.exports, {
+    '.': { types: './skills/http-attack/scripts/index.d.mts', default: './skills/http-attack/scripts/index.mjs' },
+    './package.json': './package.json',
+  });
   assert.equal(pkg.types, 'skills/http-attack/scripts/index.d.mts');
   assert.deepEqual(pkg.publishConfig, { access: 'public', provenance: true });
   assert.equal(pkg.dependencies, undefined, 'zero runtime dependencies');
@@ -42,7 +52,11 @@ test('the tarball holds exactly the expected files, installs into an empty proje
   const installed = join(project, 'node_modules', 'http-attack');
   const entry = join(installed, ...JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')).bin['http-attack'].split('/'));
 
-  const imported = await run(process.execPath, ['--input-type=module', '-e', "import('http-attack').then((m) => console.log(Object.keys(m).sort().join()))"], { cwd: project, encoding: 'utf8' });
+  const imported = await run(
+    process.execPath,
+    ['--input-type=module', '-e', "import('http-attack').then((m) => console.log(Object.keys(m).sort().join()))"],
+    { cwd: project, encoding: 'utf8' },
+  );
   assert.equal(imported.stdout.trim(), 'attack,renderJson,renderText');
 
   const viaShim = await npm(['exec', '--no-install', '--', 'http-attack', '--help'], project);
@@ -55,10 +69,15 @@ test('the tarball holds exactly the expected files, installs into an empty proje
     const r = await attack(fixture.url, [...ALICE, ...BOB, '--write', ITEM], { cwd: project, entry });
     assert.equal(r.code, 0, r.stdout.slice(0, 2000));
     assert.deepEqual(r.findings, []);
-  } finally { fixture.stop(); }
+  } finally {
+    fixture.stop();
+  }
 });
 
-const sourceFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : []);
+const sourceFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : [],
+  );
 
 test('the skill directory alone is self-contained: it runs and every import stays inside it', async () => {
   const copy = join(tempDir(), 'http-attack');
@@ -73,7 +92,9 @@ test('the skill directory alone is self-contained: it runs and every import stay
   let checked = 0;
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/^\s*(?:import|export)\b[^'"\n]*?\bfrom\s+(['"])([^'"\n]+)\1|^\s*import\s+(['"])([^'"\n]+)\3|\bimport\(\s*(['"])([^'"\n]+)\5/gm)) {
+    for (const m of text.matchAll(
+      /^\s*(?:import|export)\b[^'"\n]*?\bfrom\s+(['"])([^'"\n]+)\1|^\s*import\s+(['"])([^'"\n]+)\3|\bimport\(\s*(['"])([^'"\n]+)\5/gm,
+    )) {
       const spec = m[2] ?? m[4] ?? m[6];
       checked++;
       if (spec.startsWith('node:')) continue;

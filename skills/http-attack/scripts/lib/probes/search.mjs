@@ -1,5 +1,5 @@
-import { is2xx } from '../http.mjs';
 import { nextCounter } from '../body.mjs';
+import { is2xx } from '../http.mjs';
 const ENVELOPE_KEYS = ['data', 'items', 'results', 'rows', 'records', 'content', 'edges', 'hits'];
 // The rows of a list response: a JSON array, or the array inside an envelope. null when the body is not a list.
 export function rowsOf(text) {
@@ -21,8 +21,13 @@ export function rowsOf(text) {
     return null;
 }
 const VALUES = [
-    ['percent', '%'], ['underscore', '_'], ['quote-single', "'"], ['quote-double', '"'], ['backslash', '\\'],
-    ['injection-or-number', "' OR 1=1 --"], ['injection-or-string', "%' OR '1'='1"],
+    ['percent', '%'],
+    ['underscore', '_'],
+    ['quote-single', "'"],
+    ['quote-double', '"'],
+    ['backslash', '\\'],
+    ['injection-or-number', "' OR 1=1 --"],
+    ['injection-or-string', "%' OR '1'='1"],
 ];
 // The text values of the bodies the run created, as search terms: a row the run created is a row known to exist.
 const termsOf = (bodies) => {
@@ -39,7 +44,9 @@ const termsOf = (bodies) => {
         try {
             walk(JSON.parse(body));
         }
-        catch { /* not JSON: no terms */ }
+        catch {
+            /* not JSON: no terms */
+        }
     }
     return [...new Set(terms)];
 };
@@ -51,10 +58,15 @@ export async function searchProbes(run, { path: route, param }, created = []) {
     const [p, q] = route.split('?');
     const target = `GET ${p}`;
     const spec = (probe, name) => ({ group: 'search', probe, target, name });
-    const at = (v) => { const sp = new URLSearchParams(q ?? ''); if (v === null)
-        sp.delete(param);
-    else
-        sp.set(param, v); const s = sp.toString(); return s ? `${p}?${s}` : p; };
+    const at = (v) => {
+        const sp = new URLSearchParams(q ?? '');
+        if (v === null)
+            sp.delete(param);
+        else
+            sp.set(param, v);
+        const s = sp.toString();
+        return s ? `${p}?${s}` : p;
+    };
     const all = await client.send('GET', at(null));
     const control = await client.send('GET', at(`zz-no-match-${nextCounter()}`));
     const allRows = is2xx(all.s) ? rowsOf(all.text) : null;
@@ -78,13 +90,19 @@ export async function searchProbes(run, { path: route, param }, created = []) {
             }
         }
         if (!found)
-            blocked = 'the unfiltered list needs the parameter and no row created by --write was found by an exact search: without a row known to exist, a pass proves nothing';
+            blocked =
+                'the unfiltered list needs the parameter and no row created by --write was found by an exact search: without a row known to exist, a pass proves nothing';
     }
     for (const [tag, v] of VALUES) {
         const s = spec(tag, `GET ${at(v)}`);
         const expected = '200 with only the rows that contain that literal text (usually none)';
         const res = await client.send('GET', at(v));
-        if (await run.transportFault({ ...res }, { ...s, hint: /'/.test(v) ? 'a quote breaks the query: SQL built by concatenation, or a driver that rejects the literal (to_tsquery): confirm' : undefined }, expected))
+        if (await run.transportFault({ ...res }, {
+            ...s,
+            hint: /'/.test(v)
+                ? 'a quote breaks the query: SQL built by concatenation, or a driver that rejects the literal (to_tsquery): confirm'
+                : undefined,
+        }, expected))
             continue;
         if (blocked) {
             run.notRun(s, blocked);
